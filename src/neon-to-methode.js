@@ -84,7 +84,8 @@ const processWebhookData = async (model) => {
         "style",
         "teaser",
         "oembedblock",
-        "video-component"
+        "video-component",
+        "info-block"
       ],
       channelRules: getChannelRules(),
     });
