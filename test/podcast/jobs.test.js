@@ -356,3 +356,12 @@ test('409 without lock owner context is not retried', async () => {
   const { job } = await run();
   assert.equal(job.state, 'failed');
 });
+
+test('episode without share_url is re-read once via getEpisode', async () => {
+  const f = fakes();
+  f.transistor.createEpisode = async (args) => { f.calls.create.push(args); return { id: '100', shareUrl: null, mediaUrl: 'https://media/100.mp3', status: 'published' }; };
+  f.transistor.getEpisode = async (id) => ({ id, shareUrl: 'https://share.transistor.fm/s/abc', mediaUrl: 'https://media/100.mp3', status: 'published' });
+  const { job } = await run();
+  assert.equal(job.state, 'done');
+  assert.equal(readPodcastMetadata(f.xml).shareUrl, 'https://share.transistor.fm/s/abc');
+});
