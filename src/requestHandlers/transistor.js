@@ -86,6 +86,11 @@ async function handleWebhook(request, reply, { requireAuth }) {
 const postTransistorWebhook = (request, reply) => handleWebhook(request, reply, { requireAuth: true });
 const postTransistorWebhookLegacy = (request, reply) => handleWebhook(request, reply, { requireAuth: false });
 
+// Reachability probe for the Neon webhook service (same contract as GET /out/methode, /out/mailjet).
+async function getTransistorHandler(request, reply) {
+  return { status: 'success' };
+}
+
 async function getPodcastStatus(request, reply) {
   const demo = isDemo(request);
   const auth = authenticate(request, reply);
@@ -126,4 +131,4 @@ async function postPodcastRegenerate(request, reply) {
   return reply.status(202).send({ status: started.status, jobId: started.jobId });
 }
 
-module.exports = { postTransistorWebhook, postTransistorWebhookLegacy, getPodcastStatus, postPodcastRegenerate };
+module.exports = { getTransistorHandler, postTransistorWebhook, postTransistorWebhookLegacy, getPodcastStatus, postPodcastRegenerate };

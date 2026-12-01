@@ -446,7 +446,9 @@ fastify.post("/out/methode/test", methodeHandlers.postMethodeTest);
 const { withInsecureEnvParam } = require("./src/helpers/neon-env/insecure-webhook.js");
 // Transistor podcast
 const transistorHandlers = require("./src/requestHandlers/transistor.js");
+fastify.get("/out/transistor", transistorHandlers.getTransistorHandler);
 fastify.post("/out/transistor", transistorHandlers.postTransistorWebhook);
+fastify.get("/out/transistor/legacy", transistorHandlers.getTransistorHandler);
 fastify.post("/out/transistor/legacy", withInsecureEnvParam(transistorHandlers.postTransistorWebhookLegacy));
 fastify.get("/panels/podcast/api/status", transistorHandlers.getPodcastStatus);
 fastify.post("/panels/podcast/api/regenerate", transistorHandlers.postPodcastRegenerate);
