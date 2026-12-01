@@ -146,6 +146,16 @@ class NeonClient {
         }, `Node ${familyRef} retrieved`, true);
     }
 
+    // Story content as XML (Neon has no GET /contents/nodes/{id}; content lives under /contents/story/{id})
+    async getStoryXml(familyRef) {
+        return await this.makeRequest({
+            method: 'get',
+            url: `/contents/story/${familyRef}`,
+            headers: { 'Accept': 'text/xml' },
+            responseType: 'text',
+        }, `Story ${familyRef} retrieved`, true);
+    }
+
     // options.updateContextId: act in another session's update context (e.g. the editor holding the lock)
     async getNodeMetadata(familyRef, options = {}) {
         return await this.makeRequest({
@@ -762,6 +772,7 @@ module.exports = {
 
     // Flat API delegating to current client
     getNode: (familyRef) => currentClient().getNode(familyRef),
+    getStoryXml: (familyRef) => currentClient().getStoryXml(familyRef),
     getNodeMetadata: (familyRef, options) => currentClient().getNodeMetadata(familyRef, options),
     deleteNode: (familyRef, force) => currentClient().deleteNode(familyRef, force),
     lockNode: (familyRef) => currentClient().lockNode(familyRef),

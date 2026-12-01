@@ -28,7 +28,7 @@ beforeEach(() => {
   jobs.__resetForTest();
   jobs.__setDepsForTest({
     neon: {
-      getNode: async () => ({}),
+      getStoryXml: async () => '<doc/>',
       getNodeMetadata: async () => XML,
       updateNodeMetadata: async () => true,
     },

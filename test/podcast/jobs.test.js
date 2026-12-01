@@ -11,12 +11,14 @@ const HEAD = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE ObjectMetadata SYS
 const xmlWith = (inner) =>
   `${HEAD}<ObjectMetadata><General/><SEO/><Paywall/><Ads/><DistributionChannels><Podcast>${inner}</Podcast></DistributionChannels><Diffusion/></ObjectMetadata>`;
 const ENABLED = xmlWith('<Enabled>true</Enabled>');
+const storyXmlOf = (title, summary, body = '<p>Body.</p>') =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<doc>\n  <story>\n    <headgroup><headline><p>${title}</p></headline></headgroup>\n    <summary><p>${summary}</p></summary>\n    <text>${body}</text>\n  </story>\n</doc>`;
 const model = (title = 'Title', summary = 'Summary') => ({ title, summary, url: 'https://example.com/a' });
 
-function fakes({ xml = ENABLED, nodeModel = model(), updateOk = () => true } = {}) {
+function fakes({ xml = ENABLED, storyXml = storyXmlOf('Title', 'Summary'), updateOk = () => true } = {}) {
   const state = { xml, calls: { synth: [], create: [], replace: [], publish: [], upload: [], update: 0 } };
   state.neon = {
-    getNode: async () => (typeof nodeModel === 'function' ? nodeModel() : nodeModel),
+    getStoryXml: async () => (typeof storyXml === 'function' ? storyXml() : storyXml),
     getNodeMetadata: async () => state.xml,
     updateNodeMetadata: async (ref, next) => {
       state.calls.update += 1;
@@ -118,11 +120,11 @@ test('no Podcast node: disabled', async () => {
   assert.equal(f.calls.synth.length, 0);
 });
 
-test('without model, fetches node via getNode', async () => {
-  const f = fakes({ nodeModel: model('Fetched', 'S') });
+test('without model, fetches story XML via getStoryXml', async () => {
+  const f = fakes({ storyXml: storyXmlOf('Fetched', 'S', '<p>First <b>bold</b> line.</p>\n      <p>Second.</p>') });
   const res = await jobs.startPodcastJob({ env: ENV, familyRef: 'ref1' });
   await jobs.waitForJob(res.jobId);
-  assert.match(f.calls.synth[0].text, /^Fetched/);
+  assert.equal(f.calls.synth[0].text, 'Fetched\n\nS\n\nFirst bold line.\n\nSecond.');
 });
 
 test('replace hits EpisodeNotFoundError: creates new episode, overwrites EpisodeId', async () => {
@@ -148,7 +150,7 @@ test('synthesize throws: failed, Status=failed, existing ShareUrl kept', async (
 
 test('second start while running coalesces and reruns exactly once', async () => {
   let version = 0;
-  const f = fakes({ nodeModel: () => model('Second', 'S') });
+  const f = fakes({ storyXml: () => storyXmlOf('Second', 'S') });
   const gate = deferred();
   const orig = f.synthesize;
   f.synthesize = async (t, o) => { if (!f.calls.synth.length) await gate.promise; return orig(t, o); };

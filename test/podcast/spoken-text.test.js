@@ -69,3 +69,30 @@ test('chunkText 40 paragraphs keeps limit and order', () => {
   for (const c of chunks) assert.ok(c.length <= 200 && c.trim().length > 0);
   assert.deepEqual(words(chunks.join(' ')), words(text));
 });
+
+test('storyXmlToModel: fetched XML gives the same spoken text as the webhook JSON model', () => {
+  const { storyXmlToModel } = require('../../src/helpers/podcast/spoken-text.js');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<doc>
+  <story>
+    <headgroup><headline><p>Big &amp; news</p></headline></headgroup>
+    <summary><p>Short summary</p></summary>
+    <text>
+      <p>One <i>two</i> three.</p>
+      <ul><li>Item</li></ul>
+      <figure><caption><p>skip me</p></caption></figure>
+    </text>
+  </story>
+</doc>`;
+  const json = { files: { content: { data: { elements: [{ nodeType: 'story', elements: [
+    { nodeType: 'headgroup', elements: [{ nodeType: 'headline', elements: [{ nodeType: 'p', elements: [{ nodeType: 'plainText', value: 'Big & news' }] }] }] },
+    { nodeType: 'summary', elements: [{ nodeType: 'p', elements: [{ nodeType: 'plainText', value: 'Short summary' }] }] },
+    { nodeType: 'text', elements: [
+      { nodeType: 'p', elements: [{ nodeType: 'plainText', value: 'One ' }, { nodeType: 'i', elements: [{ nodeType: 'plainText', value: 'two' }] }, { nodeType: 'plainText', value: ' three.' }] },
+      { nodeType: 'ul', elements: [{ nodeType: 'li', elements: [{ nodeType: 'plainText', value: 'Item' }] }] },
+    ] },
+  ] }] } } } };
+  const fromXml = buildSpokenText(storyXmlToModel(xml));
+  assert.equal(fromXml, 'Big & news\n\nShort summary\n\nOne two three.\n\nItem');
+  assert.equal(fromXml, buildSpokenText(json));
+});
