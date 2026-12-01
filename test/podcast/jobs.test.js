@@ -365,3 +365,11 @@ test('episode without share_url is re-read once via getEpisode', async () => {
   assert.equal(job.state, 'done');
   assert.equal(readPodcastMetadata(f.xml).shareUrl, 'https://share.transistor.fm/s/abc');
 });
+
+test('ImportUrl is written as the Transistor API episode URL', async () => {
+  const f = fakes();
+  const { job } = await run();
+  assert.equal(job.state, 'done');
+  assert.equal(readPodcastMetadata(f.xml).importUrl, 'https://api.transistor.fm/v1/episodes/100');
+  assert.match(f.xml, /<EpisodeId>100<\/EpisodeId><ImportUrl>/);
+});

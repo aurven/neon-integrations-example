@@ -43,7 +43,7 @@ function demoJob(familyRef) {
     },
     metadata: {
       enabled: true, shareUrl: done ? 'https://share.transistor.fm/s/demo' : null, mediaUrl: done ? DEMO_MP3 : null,
-      episodeId: done ? 'demo' : null, textHash: null, provider: 'elevenlabs', status: done ? 'ready' : null,
+      episodeId: done ? 'demo' : null, importUrl: done ? 'https://api.transistor.fm/v1/episodes/demo' : null, textHash: null, provider: 'elevenlabs', status: done ? 'ready' : null,
       updatedAt: done ? new Date(startedAt + DEMO_DURATION_MS).toISOString() : null,
     },
   };
