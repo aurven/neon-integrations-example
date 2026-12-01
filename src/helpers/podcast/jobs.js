@@ -6,7 +6,7 @@
 const crypto = require('node:crypto');
 const context = require('../neon-env/context.js');
 const { readPodcastMetadata, writePodcastMetadata } = require('./metadata.js');
-const { buildSpokenText, textHash } = require('./spoken-text.js');
+const { buildSpokenText, storyXmlToModel, textHash } = require('./spoken-text.js');
 const { EpisodeNotFoundError } = require('../transistor/client.js');
 
 const MAX_RUNNING = 2;
@@ -124,7 +124,7 @@ async function pipeline(job) {
   job.step = 'reading-metadata';
   const stored = readPodcastMetadata(await neon.getNodeMetadata(familyRef));
   if (stored.enabled !== true) { job.state = 'disabled'; return; }
-  const model = job._args.model || (await neon.getNode(familyRef));
+  const model = job._args.model || storyXmlToModel(await neon.getStoryXml(familyRef));
   const text = buildSpokenText(model);
   const hash = textHash(text);
   if (!force && stored.textHash === hash) { job.state = 'unchanged'; return; }

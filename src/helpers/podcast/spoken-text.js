@@ -44,6 +44,30 @@ function buildSpokenText(model) {
   return blocks.join('\n\n');
 }
 
+// Convert Neon story XML (GET /contents/story/{id}) into the webhook model's element tree
+// ({ nodeType, elements } / { nodeType: 'plainText', value }), so buildSpokenText and the
+// text hash are identical whether the article came from the webhook or was fetched.
+function storyXmlToModel(xml) {
+  const cheerio = require('cheerio');
+  const $ = cheerio.load(String(xml || ''), { xmlMode: true });
+  const convert = (nodes) => {
+    const out = [];
+    for (const n of nodes || []) {
+      if (n.type === 'text' || n.type === 'cdata') {
+        const value = n.type === 'cdata' ? (n.children || []).map((c) => c.data).join('') : n.data;
+        // Drop pretty-print whitespace between elements, keep inline spaces.
+        if (!value || (/^\s*$/.test(value) && /\n/.test(value))) continue;
+        out.push({ nodeType: 'plainText', value });
+      } else if (n.type === 'tag') {
+        out.push({ nodeType: n.name, elements: convert(n.children) });
+      }
+    }
+    return out;
+  };
+  const doc = $.root().children().filter((i, el) => el.type === 'tag').first()[0];
+  return { files: { content: { data: { elements: doc ? convert(doc.children) : [] } } } };
+}
+
 function textHash(text) {
   return 'sha256:' + crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
@@ -90,4 +114,4 @@ function chunkText(text, maxChars) {
   return chunks;
 }
 
-module.exports = { buildSpokenText, textHash, chunkText };
+module.exports = { buildSpokenText, storyXmlToModel, textHash, chunkText };
