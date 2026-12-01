@@ -3,7 +3,7 @@ const { DOMParser, XMLSerializer } = require('@xmldom/xmldom');
 const xpath = require('xpath');
 
 const PODCAST_PATH = '/ObjectMetadata/DistributionChannels/Podcast';
-const PODCAST_FIELDS = ['Enabled', 'ShareUrl', 'MediaUrl', 'EpisodeId', 'TextHash', 'Provider', 'Status', 'UpdatedAt'];
+const PODCAST_FIELDS = ['Enabled', 'ShareUrl', 'MediaUrl', 'EpisodeId', 'ImportUrl', 'TextHash', 'Provider', 'Status', 'UpdatedAt'];
 
 // camelCase key <-> XML element name (single source of truth)
 const FIELD_MAP = {
@@ -11,6 +11,7 @@ const FIELD_MAP = {
     shareUrl: 'ShareUrl',
     mediaUrl: 'MediaUrl',
     episodeId: 'EpisodeId',
+    importUrl: 'ImportUrl',
     textHash: 'TextHash',
     provider: 'Provider',
     status: 'Status',

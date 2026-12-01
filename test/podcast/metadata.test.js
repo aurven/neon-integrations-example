@@ -20,12 +20,12 @@ const withPodcast = (inner) =>
 
 test('constants expose the path and field list', () => {
   assert.equal(PODCAST_PATH, '/ObjectMetadata/DistributionChannels/Podcast');
-  assert.deepEqual(PODCAST_FIELDS, ['Enabled', 'ShareUrl', 'MediaUrl', 'EpisodeId', 'TextHash', 'Provider', 'Status', 'UpdatedAt']);
+  assert.deepEqual(PODCAST_FIELDS, ['Enabled', 'ShareUrl', 'MediaUrl', 'EpisodeId', 'ImportUrl', 'TextHash', 'Provider', 'Status', 'UpdatedAt']);
 });
 
 test('read with no Podcast node returns disabled and nulls', () => {
   assert.deepEqual(readPodcastMetadata(BARE_XML), {
-    enabled: false, shareUrl: null, mediaUrl: null, episodeId: null,
+    enabled: false, shareUrl: null, mediaUrl: null, episodeId: null, importUrl: null,
     textHash: null, provider: null, status: null, updatedAt: null
   });
 });
@@ -42,11 +42,11 @@ test('empty or false Enabled is disabled', () => {
 test('full node reads all fields', () => {
   const r = readPodcastMetadata(withPodcast(
     '<Enabled>true</Enabled><ShareUrl>https://share.transistor.fm/s/abc</ShareUrl><MediaUrl>https://m/x.mp3</MediaUrl>' +
-    '<EpisodeId>123</EpisodeId><TextHash>sha256:ff</TextHash><Provider>elevenlabs</Provider><Status>ready</Status>' +
+    '<EpisodeId>123</EpisodeId><ImportUrl>https://api.transistor.fm/v1/episodes/123</ImportUrl><TextHash>sha256:ff</TextHash><Provider>elevenlabs</Provider><Status>ready</Status>' +
     '<UpdatedAt>2026-11-27T10:00:00Z</UpdatedAt>'));
   assert.deepEqual(r, {
     enabled: true, shareUrl: 'https://share.transistor.fm/s/abc', mediaUrl: 'https://m/x.mp3',
-    episodeId: '123', textHash: 'sha256:ff', provider: 'elevenlabs', status: 'ready',
+    episodeId: '123', importUrl: 'https://api.transistor.fm/v1/episodes/123', textHash: 'sha256:ff', provider: 'elevenlabs', status: 'ready',
     updatedAt: '2026-11-27T10:00:00Z'
   });
 });
@@ -84,7 +84,7 @@ test('enabled in fields is ignored', () => {
 
 test('round trip returns written values', () => {
   const fields = {
-    shareUrl: 'https://s/1', mediaUrl: 'https://m/1.mp3', episodeId: '42',
+    shareUrl: 'https://s/1', mediaUrl: 'https://m/1.mp3', episodeId: '42', importUrl: 'https://api.transistor.fm/v1/episodes/42',
     textHash: 'sha256:ab', provider: 'openai', status: 'ready', updatedAt: '2026-11-27T10:00:00.000Z'
   };
   const r = readPodcastMetadata(writePodcastMetadata(BARE_XML, fields));

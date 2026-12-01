@@ -30,6 +30,12 @@ function defaultDeps() {
 }
 const dep = (name) => (deps[name] !== undefined && deps[name] !== null ? deps[name] : defaultDeps()[name]);
 
+// URL Neon can import as a url/transistor proxy object (pattern in demorc Types.groovy);
+// resolved through the Neon provider proxy, which adds the Transistor x-api-key.
+function importUrlFor(episodeId) {
+  return `https://api.transistor.fm/v1/episodes/${encodeURIComponent(String(episodeId))}`;
+}
+
 function log(job, message) {
   console.log(`[podcast-job] ${job.id} env=${job.envId} ref=${job.familyRef} ${message}`);
 }
@@ -108,7 +114,7 @@ async function createEpisode(job, neon, transistor, fields, audioUrl) {
       rememberEpisode(job, err.episodeId);
       // The episode exists (draft): persist its id so the next run replaces instead of creating again.
       try {
-        await writeMetadata(neon, job.familyRef, { episodeId: String(err.episodeId), status: 'failed', updatedAt: dep('now')().toISOString() });
+        await writeMetadata(neon, job.familyRef, { episodeId: String(err.episodeId), importUrl: importUrlFor(err.episodeId), status: 'failed', updatedAt: dep('now')().toISOString() });
       } catch (writeErr) {
         log(job, `could not persist episodeId after failed publish: ${writeErr.message}`);
       }
@@ -174,7 +180,7 @@ async function pipeline(job) {
 
   job.step = 'writing-metadata';
   const values = {
-    shareUrl: episode.shareUrl, mediaUrl: episode.mediaUrl, episodeId: String(episode.id), textHash: hash,
+    shareUrl: episode.shareUrl, mediaUrl: episode.mediaUrl, episodeId: String(episode.id), importUrl: importUrlFor(episode.id), textHash: hash,
     provider: audio.provider, status: 'ready', updatedAt: dep('now')().toISOString(),
   };
   let lastErr;
@@ -189,7 +195,7 @@ async function markFailed(job) {
   try {
     const neon = dep('neon') || require('../neon-bo-api-v3.js').clientFor(job._args.env);
     const values = { status: 'failed', updatedAt: dep('now')().toISOString() };
-    if (job.episodeId) values.episodeId = job.episodeId;
+    if (job.episodeId) { values.episodeId = job.episodeId; values.importUrl = importUrlFor(job.episodeId); }
     if (job.shareUrl) values.shareUrl = job.shareUrl;
     if (job.mediaUrl) values.mediaUrl = job.mediaUrl;
     await writeMetadata(neon, job.familyRef, values);

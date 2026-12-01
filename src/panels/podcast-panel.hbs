@@ -45,6 +45,10 @@
                 <div id="audio-none" class="value">-</div>
             </div>
             <div class="row">
+                <div class="label">Import URL</div>
+                <div id="import-url" class="value break-all select-all">-</div>
+            </div>
+            <div class="row">
                 <div class="label">Voice</div>
                 <div id="voice" class="value">-</div>
             </div>
@@ -159,6 +163,8 @@
                 audio.classList.add('hidden');
                 $('audio-none').classList.remove('hidden');
             }
+
+            $('import-url').textContent = md.importUrl || '-';
 
             const names = { elevenlabs: 'ElevenLabs', openai: 'OpenAI' };
             const provider = (job && job.provider) || md.provider;
