@@ -323,3 +323,34 @@ test('fix2: job stays active while failure write is pending', async () => {
   gate.resolve();
   await jobs.waitForJob(first.jobId);
 });
+
+function lockedError(updateContextId) {
+  const err = new Error('Request failed with status code 409');
+  err.response = { status: 409, data: { error: { code: 6522, data: { lockInfo: { userUpdateRef: { updateContextId } } } } } };
+  return err;
+}
+
+test('article locked in NeonApp (409/6522): write is retried in the lock owner update context', async () => {
+  const f = fakes();
+  const seen = [];
+  const origGet = f.neon.getNodeMetadata;
+  const origUpdate = f.neon.updateNodeMetadata;
+  f.neon.getNodeMetadata = async (ref, opts) => { seen.push(['get', opts && opts.updateContextId]); return origGet(ref); };
+  f.neon.updateNodeMetadata = async (ref, xml, opts) => {
+    seen.push(['put', opts && opts.updateContextId]);
+    if (!opts || !opts.updateContextId) throw lockedError('NeonApp-abc');
+    return origUpdate(ref, xml);
+  };
+  const { job } = await run();
+  assert.equal(job.state, 'done');
+  assert.deepEqual(seen.filter(([op]) => op === 'put'), [['put', undefined], ['put', 'NeonApp-abc']]);
+  assert.ok(seen.some(([op, ctx]) => op === 'get' && ctx === 'NeonApp-abc'), 'metadata re-read in the owner context');
+  assert.equal(readPodcastMetadata(f.xml).episodeId, '100');
+});
+
+test('409 without lock owner context is not retried', async () => {
+  const f = fakes();
+  f.neon.updateNodeMetadata = async () => { const e = new Error('409'); e.response = { status: 409, data: { error: { code: 1 } } }; throw e; };
+  const { job } = await run();
+  assert.equal(job.state, 'failed');
+});

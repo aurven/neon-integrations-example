@@ -80,10 +80,24 @@ function episodeFields(model, text) {
   return { title, summary, description };
 }
 
-async function writeMetadata(neon, familyRef, values) {
-  const xml = await neon.getNodeMetadata(familyRef);
-  const ok = await neon.updateNodeMetadata(familyRef, writePodcastMetadata(xml, values));
+async function writeMetadataIn(neon, familyRef, values, options) {
+  const xml = await neon.getNodeMetadata(familyRef, options);
+  const ok = await neon.updateNodeMetadata(familyRef, writePodcastMetadata(xml, values), options);
   if (!ok) throw new Error('updateNodeMetadata failed');
+}
+
+// When the article is open in NeonApp, the editor's session holds the lock and an unlocked write gets
+// 409 / code 6522. Retry once inside the lock owner's update context (decided for the demo; the editor's
+// open copy may be stale, so a later save from that session can overwrite <Podcast>).
+async function writeMetadata(neon, familyRef, values) {
+  try {
+    await writeMetadataIn(neon, familyRef, values);
+  } catch (err) {
+    const updateContextId = require('../neon-bo-api-v3.js').lockOwnerUpdateContextId(err);
+    if (!updateContextId) throw err;
+    console.log(`[podcast-job] ref=${familyRef} locked by update context ${updateContextId}: retrying write in that context`);
+    await writeMetadataIn(neon, familyRef, values, { updateContextId });
+  }
 }
 
 async function createEpisode(job, neon, transistor, fields, audioUrl) {
