@@ -144,3 +144,22 @@ test('elevenlabs without voiceId uses the default voice and is configured', asyn
   assert.equal(seen[0], 'https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM');
   assert.equal(oa.calls.length, 0);
 });
+
+test('fallback reason is logged and returned: elevenlabs unconfigured', async () => {
+  const el = fake('elevenlabs', { apiKey: '' }); const oa = fake('openai');
+  const lines = [];
+  const r = await synthesize(TEXT, { providers: { elevenlabs: el, openai: oa }, log: (m) => lines.push(m) });
+  assert.equal(r.provider, 'openai');
+  assert.match(r.fallbackReason, /ELEVENLABS_API_KEY missing/);
+  assert.ok(lines.some((l) => /falling back to openai: elevenlabs not configured/.test(l)));
+  assert.ok(lines.some((l) => /openai: chunk 5\/5/.test(l)));
+});
+
+test('fallback reason is logged and returned: elevenlabs quota', async () => {
+  const el = fake('elevenlabs', { failOn: 1, error: new QuotaExceededError('ElevenLabs quota exceeded (HTTP 402)') });
+  const oa = fake('openai');
+  const lines = [];
+  const r = await synthesize(TEXT, { providers: { elevenlabs: el, openai: oa }, log: (m) => lines.push(m) });
+  assert.match(r.fallbackReason, /HTTP 402/);
+  assert.ok(lines.some((l) => /falling back to openai: ElevenLabs quota exceeded/.test(l)));
+});

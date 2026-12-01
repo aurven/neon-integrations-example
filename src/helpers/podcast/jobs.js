@@ -123,19 +123,23 @@ async function pipeline(job) {
 
   job.step = 'reading-metadata';
   const stored = readPodcastMetadata(await neon.getNodeMetadata(familyRef));
-  if (stored.enabled !== true) { job.state = 'disabled'; return; }
+  if (stored.enabled !== true) { log(job, 'skipped: Podcast/Enabled is not true'); job.state = 'disabled'; return; }
+  log(job, `metadata: episodeId=${stored.episodeId || '(none)'} status=${stored.status || '(none)'} force=${!!force}`);
+  const fromWebhook = !!job._args.model;
   const model = job._args.model || storyXmlToModel(await neon.getStoryXml(familyRef));
   const text = buildSpokenText(model);
   const hash = textHash(text);
-  if (!force && stored.textHash === hash) { job.state = 'unchanged'; return; }
+  log(job, `spoken text: ${text.length} chars from ${fromWebhook ? 'webhook model' : 'fetched story XML'}, hash ${hash.slice(0, 19)}`);
+  if (!force && stored.textHash === hash) { log(job, 'skipped: text unchanged since last episode'); job.state = 'unchanged'; return; }
 
-  const transistor = dep('transistor') || require('../transistor/client.js').createTransistorClient(
-    require('../neon-env/services.js').serviceConfig('transistor'));
+  const transistor = dep('transistor') || require('../transistor/client.js').createTransistorClient({
+    ...require('../neon-env/services.js').serviceConfig('transistor'), log: (m) => log(job, `transistor: ${m}`) });
 
   job.step = 'generating-audio';
-  const audio = await dep('synthesize')(text, { provider, onProgress: (p) => { job.chunk = { done: p.done, total: p.total }; } });
+  const audio = await dep('synthesize')(text, { provider, log: (m) => log(job, `tts: ${m}`), onProgress: (p) => { job.chunk = { done: p.done, total: p.total }; } });
   job.provider = audio.provider;
   job.fellBack = !!audio.fellBack;
+  job.fallbackReason = audio.fallbackReason || null;
 
   job.step = 'uploading';
   const fileName = `neon-${String(familyRef).replace(/[^\w.-]+/g, '_')}-${dep('now')().getTime()}.mp3`;
@@ -154,6 +158,16 @@ async function pipeline(job) {
     }
   }
   if (!episode) episode = await createEpisode(job, neon, transistor, fields, audioUrl);
+  if (!episode.shareUrl && transistor.getEpisode) {
+    // Write/publish responses can omit share_url; re-read the episode once.
+    try {
+      const fresh = await transistor.getEpisode(episode.id);
+      episode = { ...episode, shareUrl: fresh.shareUrl || episode.shareUrl, mediaUrl: episode.mediaUrl || fresh.mediaUrl, status: fresh.status || episode.status };
+    } catch (err) {
+      log(job, `could not re-read episode ${episode.id}: ${err.message}`);
+    }
+  }
+  log(job, `episode ${episode.id} ${episode.status || ''} share=${episode.shareUrl || '(none)'} media=${episode.mediaUrl || '(none)'}`);
   rememberEpisode(job, episode.id);
   job.shareUrl = episode.shareUrl;
   job.mediaUrl = episode.mediaUrl;
