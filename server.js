@@ -176,10 +176,11 @@ fastify.get("/services", async function handler(request, reply) {
     panels: [
       { name: "Trello Panel", endpoint: "GET /panels/trello", demoUrl: "/panels/trello", description: "Trello card management panel for Neon CMS iframe embedding with PostMessage API" },
       { name: "Trello API Proxy", endpoint: "ALL /panels/trello/api/*", description: "Proxy for Trello API calls with authentication" },
-      { name: "External Sources Panel", endpoint: "GET /panels/external-sources", demoUrl: "/panels/external-sources", description: "External assets panel for searching and inserting Pexels, YouTube, and DailyMotion videos into Neon CMS" },
+      { name: "External Sources Panel", endpoint: "GET /panels/external-sources", demoUrl: "/panels/external-sources", description: "External assets panel for searching and inserting Pexels, YouTube, DailyMotion videos and Transistor.fm podcast episodes into Neon CMS" },
       { name: "Pexels API Proxy", endpoint: "ALL /panels/external-sources/api/*", description: "Proxy for Pexels API calls with authentication" },
       { name: "YouTube API Proxy", endpoint: "ALL /panels/external-sources/api/youtube/*", description: "Proxy for YouTube Data API calls with authentication" },
       { name: "DailyMotion API Proxy", endpoint: "ALL /panels/external-sources/api/dailymotion/*", description: "Proxy for DailyMotion API calls with authentication" },
+      { name: "Transistor API Proxy", endpoint: "GET /panels/external-sources/api/transistor/*", description: "Read-only proxy for Transistor.fm shows and episodes (API key added server-side)" },
       { name: "Méthode Panel", endpoint: "GET /panels/methode", demoUrl: "/panels/methode", description: "Méthode object management panel with PDF preview, workflow status, and Swing integration" },
       { name: "Podcast Panel", endpoint: "GET /panels/podcast", demoUrl: "/panels/podcast?demo=true", description: "Podcast (Transistor.fm) status and force-regenerate panel for an article" },
       { name: "Méthode API Proxy", endpoint: "ALL /panels/methode/api/*", description: "Proxy for Méthode Editorial API calls with authentication and object retrieval" },
@@ -395,6 +396,13 @@ fastify.register(async function (fastify) {
     method: ['GET', 'POST', 'PUT', 'DELETE'],
     url: '/panels/external-sources/api/dailymotion/*',
     handler: panelHandlers.dailymotionApiProxyHandler
+  });
+});
+fastify.register(async function (fastify) {
+  fastify.route({
+    method: ['GET'],
+    url: '/panels/external-sources/api/transistor/*',
+    handler: panelHandlers.transistorApiProxyHandler
   });
 });
 fastify.register(async function (fastify) {

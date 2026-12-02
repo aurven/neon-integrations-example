@@ -723,3 +723,33 @@ body {
     background: #EBEBF0;
     color: var(--es-text);
 }
+
+/* ── Sub-filter row (e.g. Transistor show picker) ───────── */
+.es-subbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+.es-subbar[hidden] { display: none; }
+.es-subbar-label {
+    font-size: 0.75rem;
+    color: var(--es-text-secondary);
+    flex-shrink: 0;
+}
+.es-subbar-select {
+    flex: 1;
+    min-width: 0;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-card-radius);
+    background: var(--es-surface);
+    color: var(--es-text);
+    font-size: 0.8125rem;
+}
+.es-subbar-select:focus { outline: none; border-color: var(--es-accent); box-shadow: 0 0 0 3px var(--es-accent-light); }
+.es-error-text { color: var(--es-error); }
+.es-modal-audio { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 1rem; }
+.es-modal-audio img { max-height: 30vh; border-radius: var(--es-card-radius); }
+.es-modal-audio audio { width: 100%; }
