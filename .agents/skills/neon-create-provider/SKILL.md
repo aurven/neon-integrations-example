@@ -1,0 +1,150 @@
+---
+name: neon-create-provider
+description: "Add a new external content provider (URL proxy type) to a local Neon sandbox configuration, so that dropping or importing a provider URL (e.g. a Pexels video, Dailymotion video, Transistor.fm episode) creates a proxy object in Neon whose info is fetched through the Neon API gateway with the provider API key injected in headers. Use when the user asks to 'add a provider', 'new provider', 'create a url type for X', 'import X URLs into Neon', 'proxy type', 'like pexelsvideo/dailymotion', or wants an external asset to be draggable/insertable into the Neon editor."
+---
+
+# Create a Neon Provider (URL proxy type)
+
+A "provider" is an external service whose assets Neon imports **by URL** as proxy objects (`url/<name>` type). Neon matches the URL against a regex, calls the provider API through the APISIX gateway to read the asset info (title, media URL, …), and creates/reuses one node per external asset. Canonical examples: `url/pexelsvideo`, `url/dailymotion`, `url/transistor`.
+
+## Where things live (local sandbox)
+
+Sandboxes are managed by the `neon` CLI (Rancher Desktop + Helm). Current sandbox: `neon current`. Default for this repo: **demorc**.
+
+| What | Path |
+|---|---|
+| Application conf repo (git, branch `poc/demorc`) | `~/.neon/data/<sandbox>-neon/conf/application` (demorc: `~/.neon/data/demorc-neon/conf/application`) |
+| System conf repo (git, DTDs) | `~/.neon/data/<sandbox>-neon/conf/system` |
+| Sandbox Helm values (gateway provider routes) | `~/.neon/sandboxes/<sandbox>/values.yaml` — **not versioned, contains secrets** |
+| Last rendered manifest (read-only reference) | `~/.neon/data/<sandbox>-neon/manifest_*.yaml` |
+| Component authoring guide | `<application>/ui-custom/components/AGENTS.md` |
+
+**Secrets:** `values.yaml`, `credentials.yaml` and the manifest contain API keys. Never print, log, commit or paste them; redact when grepping (`sed -E 's/(key|token|authorization)[^:]*:.*/<redacted>/I'`). Ask the user to fill in the key value themselves.
+
+## Step 1 — Gather requirements
+
+- Provider **name** (lowercase, used as type name `url/<name>`, route prefix, providerName): e.g. `transistor`
+- **Asset URL patterns** editors will drop/paste, and which named group carries the **id** the API needs
+- **Info API**: upstream host + path that returns the asset JSON from that id (e.g. `GET https://api.transistor.fm/v1/episodes/{id}`), and the JSON paths for title, media URL, thumbnail, author, duration
+- **Auth**: header name the API expects (`x-api-key`, `Authorization`, …)
+- **Content type**: `ContentTypes.VIDEO` → `<video-component>`, `ContentTypes.AUDIO` → `<audio-component>`, etc.
+
+Verify the API against its docs before writing templates (see the Transistor note in `src/helpers/transistor/client.js`).
+
+## Step 2 — Gateway route (sandbox values)
+
+In `~/.neon/sandboxes/<sandbox>/values.yaml`, under the existing `providers:` map (next to `flourish`, `youtube`, `dailymotion`, `demo-integration`), add:
+
+```yaml
+      <name>:
+        enabled: true
+        domain: api.<provider>.com        # upstream host
+        port: 443
+        scheme: "https"
+        neonapp:
+          route_path:
+            - "/neon/api/<name>/*"
+          regex_uri:
+            - "^/neon/api/<name>/(.*)"
+            - "/$1"
+        backoffice:
+          route_path:
+            - "/<name>/*"
+          regex_uri:
+            - "^/<name>/(.*)"
+            - "/$1"
+        headers:
+          set:
+            X-Neon-Provider: "<name>"
+            x-api-key: "<ask the user to paste the key here>"   # header name per provider API
+```
+
+Apply with `neon reload` (re-runs helm upgrade with stored config). Check the rendered routes with `neon chart` or by grepping the new manifest for `<name>` (redacting secrets). `https://<neonbo-host>/<name>/...` must now proxy to the provider with the key injected. Pexels is the exception: it is a built-in provider (`directory.providers: cloudinary,pexels`) with forward-auth `PROVIDER_PEXELS`; custom providers use the `providers:` map.
+
+If the editor/preview must load the provider's media or iframes directly in the browser, also extend the CSP in the same file: `appDomainsFrame` (frame-src) and `connect-src`/`media-src` as needed.
+
+## Step 3 — Register the type (`setup/example/Types.groovy`)
+
+Add next to the other URL proxy types (copy the `url/dailymotion` / `url/transistor` blocks):
+
+```groovy
+urlSourceBehavior = [
+        patterns: [
+                "https://api\\.<provider>\\.com/v1/items/(?<itemId>\\d+)(?:[?#].*)?\$"
+        ],
+        mimeTypes: [],
+        importBehavior: UrlSourceBehavior.ImportBehavior.COMPONENT_PROXY_EXTERNAL_REF,
+        externalReferenceTemplate: "<name>-\${itemId}",
+        externalSourceTemplate: "<name>-\${itemId}",
+        neonAppInforUrlTemplate  : neonAppPublicHost+"/neon/api/<name>/v1/items/\${itemId}",
+        neonBoInforUrlTemplate   : neonBoPublicHost+"/<name>/v1/items/\${itemId}",
+        attributeTemplate: "{\"<name>Id\": \"\${itemId}\", \"sourceUrl\": \"\${source.url}\"}",
+        nameTemplate: "<name>-\${itemId}",
+        titleTemplate: "\${source.title}",
+        providerName: "<name>",
+        contentCreationMode: ContentCreationMode.RETURN_EXISTING,
+        componentContentType: ContentTypes.VIDEO
+]
+
+TypeInfo <name>Type = tu.syncType("<name>", "url",
+        [
+                label            : "<Provider> <Asset>",
+                description      : "<Provider>® <Asset>",
+                metadataTemplate : "/<name>.mt",
+                urlSourceBehavior: urlSourceBehavior
+        ])
+println "Type created: ${<name>Type.getTypeName()}"
+```
+
+Rules:
+- `${source.a.b}` reads nested JSON from the info response (JSON:API → `source.data.attributes.title`).
+- `attributeTemplate` must stay valid JSON after substitution: **never** put fields that may contain quotes or HTML (e.g. `embed_html`, descriptions) in it.
+- Escape `$` as `\$` in Groovy strings and `\\` in regexes. Only match URLs whose id the info API accepts (share/slug URLs usually aren't).
+- `RETURN_EXISTING` makes re-imports reuse the same node (externalReference is the dedupe key).
+
+## Step 4 — Metadata template
+
+Create `editorial-config/contents/metadata/<name>.mt` by copying `dailymotion.mt` / `transistor.mt`, mapping `source.*` fields to by-line, credit (`"<Provider>®"`), source URL, media info (duration, etc.). If you add new metadata elements, follow the `neon-add-metadata` skill (system `classify.dtd` + templates).
+
+## Step 5 — Folders where the type may live
+
+`setup/example/workspace/commonBaseFolder/BaseFolderSetup.groovy`: add `new Type("url", "<name>")` to the `types` list of **both** the base folder and standing (Library) folder of the matching family:
+- video → `createVideoFolders` (next to `pexelsvideo`, `youtube`, `dailymotion`)
+- audio → `createAudioFolders` (next to `audio/audio`, `url/transistor`)
+
+## Step 6 — Insert rule
+
+`editorial-config/contents/templates/rules/insertinfo.cfg`: add an `<insertInfo type="url/<name>" container="article,liveblog">` block copied from `url/pexelsvideo` (video) or `url/transistor` (audio). Use a **unique** `AUTOID000000NN` (grep the file first) and a `class="<name>"` on the `inline-media-group`. Validate XML: `xmllint --noout` on the file wrapped in a root element.
+
+Optional: a badge label in `editorial-config/contents/common/styles/css/shared/shared-elements.css` (`inline-media-group[class~="<name>"] video::before { content: '…'; }`) — only where a base `::before` style exists for that element (video has one, audio does not).
+
+## Step 7 — Editor renderer (optional but expected)
+
+`ui-custom/components/editor/<Pascal>/` with `<Pascal>Settings.ts` (`ATTRS`, `DEFAULTS`, options), `<Pascal>SettingsPanel.tsx` (`@eidosmedia/neon-uicomponents` controls) and `<Pascal>Renderer.tsx` exporting `meta = { type: "url/<name>", componentName: "<Pascal>Renderer", settingsPanel }`. Renderers are discovered through `meta.type` (there is no `registerEditorComponents.ts`, despite AGENTS.md). Examples: `editor/PexelsVideo/`, `editor/TransistorAudio/`. Optional preview renderer in `components/previews/` (see `PexelsVideoPreviewRenderer.tsx`) and object panel in `templates/objectpanel/`.
+
+## Step 8 — Insert from a NIEx panel (optional)
+
+A NIEx panel can insert a provider asset by URL, as the External Sources panel does (`src/panels/external-sources-panel-v2.hbs`, podcast panel `src/panels/podcast-panel.hbs`):
+- **Drag:** `draggable` card; on `dragstart` set `text/uri-list` and `text/plain` to the provider URL. The editor resolves it via the type pattern.
+- **Button / drag fallback:** `window.parent.postMessage({ type: 'insert-object', info: { op: 'uploadAndInsertAsset', url, templateType: 'VIDEO' | 'AUDIO' } }, window.parent.origin)`. Handled by `ui-custom/app/plugins/libs/neonLib.js` (PUT `/neon/api/contents/nodes` with `contentURL`, then `insertObject`; `templateType` defaults to `IMAGE`). Listen for the reply `{ key: 'uploadAndInsertAsset', success }`.
+
+## Step 9 — Apply and verify
+
+1. Commit conf changes in the `application` (and `system`, if DTD changed) repos on the sandbox branch. Do not push unless asked.
+2. `neon reload` after `values.yaml` changes; `neon applysetup` after Groovy setup changes (re-runs env-setup jobs).
+3. Verify:
+   - `curl` (authenticated session) `https://<neonbo-host>/<name>/<api path>` returns the provider JSON → route + key OK.
+   - Paste/drop a matching URL into an article → node of type `url/<name>` created in the workfolder, title/attributes filled, re-drop reuses it.
+   - Editor renders the component; Audio/Video Components folders list the node.
+
+## Checklist
+
+- [ ] values.yaml `providers.<name>` route (neonapp + backoffice) with auth header; `neon reload`
+- [ ] CSP updated if the browser loads provider media/iframes
+- [ ] Types.groovy `urlSourceBehavior` + `syncType("<name>", "url", …)` with label
+- [ ] `<name>.mt` metadata template
+- [ ] BaseFolderSetup: base + Library folders
+- [ ] insertinfo.cfg rule with unique AUTOID
+- [ ] Editor renderer (`meta.type = "url/<name>"`), optional preview/objectpanel/CSS
+- [ ] Optional NIEx panel drag/insert
+- [ ] `neon applysetup`, live check
