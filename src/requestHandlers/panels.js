@@ -11,6 +11,7 @@ const { parseNeonArticleContent } = require("../helpers/neon-content-parser.js")
 const neonEnv = require("../helpers/neon-env");
 const { generateArticlePDF } = require("../helpers/pdf-generator.js");
 const { applyMetadataChanges } = require("../helpers/metadata-xpath-utils.js");
+const { transistorProxyUrl } = require("../helpers/transistor/panel-proxy.js");
 
 function loadPrintConfig() {
   try {
@@ -174,6 +175,33 @@ async function pexelsApiProxyHandler(request, reply) {
       error: 'Pexels API error',
       details: error.response?.data || error.message
     });
+  }
+}
+
+// Transistor.fm: read-only (shows/episodes) proxy; x-api-key added here, never sent to the browser.
+async function transistorApiProxyHandler(request, reply) {
+  const auth = authenticate(request, reply);
+  if (!auth.authenticated) {
+    return reply.status(401).send({ error: "Unauthorized" });
+  }
+  const { apiKey } = neonEnv.serviceConfig('transistor');
+  if (!apiKey) {
+    return reply.status(503).send({ error: 'Transistor not configured (TRANSISTOR_API_KEY missing)' });
+  }
+  const endpoint = request.url.split('?')[0].replace('/panels/external-sources/api/transistor/', '');
+  const url = transistorProxyUrl(endpoint, request.query);
+  if (!url) {
+    return reply.status(403).send({ error: 'Transistor endpoint not allowed', endpoint });
+  }
+  try {
+    const t0 = Date.now();
+    const response = await axios.get(url, { headers: { 'x-api-key': apiKey, Accept: 'application/json' } });
+    console.log(`[transistor-panel] GET ${url.replace('https://api.transistor.fm', '')} -> ${response.status} in ${Date.now() - t0}ms`);
+    return reply.send(response.data);
+  } catch (error) {
+    const status = error.response?.status || 502;
+    console.error(`[transistor-panel] GET ${endpoint} failed: HTTP ${status}`);
+    return reply.status(status).send({ error: 'Transistor API error', status });
   }
 }
 
@@ -945,6 +973,7 @@ module.exports = {
   quickchartPanelHandler,
   articlePdfPanelHandler,
   podcastPanelHandler,
+  transistorApiProxyHandler,
   generateArticlePdfHandler,
   ga4AnalyticsPanelHandler,
   smartOctoPanelHandler,
