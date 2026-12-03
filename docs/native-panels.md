@@ -45,5 +45,6 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
   - External Sources: the teammate's panel was reworked in place, keeping its panelId, label, icon and areas. Valerio needs to be informed.
   - QuickChart: uploads chart URLs straight to Neon, with Insert and Import-only actions.
   - Article PDF: uses the same-origin gateway URL for the preview, download and new-tab links.
-- **2026-12-02: follow-up — one shared guarded upload/insert hook in `commons/`.** Three copies currently diverge (Podcast, ExternalSources, QuickChart), and Podcast can still get stuck on "Inserting…".
+- **2026-12-03: shared `commons/useGuardedUpload` hook done.** Podcast, ExternalSources and QuickChart all use it. It replaces the three diverging copies and fixes the Podcast stuck-"Inserting…" bug. It also ignores stale runs after an item switch and blocks double clicks.
+- **2026-12-03: External Sources supports Insert and drag for every provider.** The old per-provider limits were an iframe-era limitation (user decision). Videos insert with the VIDEO template and Transistor episodes with AUDIO. Provider inserts (Pexels, YouTube, DailyMotion) still need checking on a deployed environment.
 - **2026-12-02: we don't wait for a host-side panel SDK.** The request has been raised with the Neon team. Until it exists, editor access goes through `panels/commons/NeonPanelEditor.ts` only.
