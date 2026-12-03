@@ -20,9 +20,9 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 |---|---|---|
 | family-audit | Wave 1 (pilot) | built (`panels/FamilyAudit`, tab "Object Audit (native)"). Runtime check pending; the real API response shape is unknown, so the panel offers "Copy raw response" |
 | podcast | Wave 1 (status, regenerate, insert, drag) | built (`panels/Podcast`, tab "Podcast (native)"). Runtime check pending |
-| external-sources (v2) | Wave 2: reconcile with the existing native `ExternalSources` | native exists (Pexels only, browser-side) |
-| quickchart | Wave 2 | not started |
-| article-pdf | Wave 2 | not started |
+| external-sources (v2) | Wave 2: rework Valerio's native `ExternalSources` in place | built: all providers through the NIEx proxies, with v2's per-provider insert/drag rules. Runtime check pending |
+| quickchart | Wave 2 | built (`panels/QuickChart`, "QuickChart (native)"). Standalone: uploads straight to Neon. Runtime check pending |
+| article-pdf | Wave 2 | built (`panels/ArticlePdf`, "Article PDF (native)"). NIEx generates the PDF. Runtime check pending |
 | trello | Wave 3 | not started |
 | social-publisher | Wave 3 | not started |
 | methode | Wave 3 | not started |
@@ -41,4 +41,9 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 - **2026-12-02: Wave 1 built** on conf branch `feature/native-panels-wave1` (commits 2d308be..4313635, local only, not pushed). Tests for pure helpers live outside the repo, because any `.ts` under `components/` is bundled.
 - **2026-12-02: Object Audit (native) no longer uses NIEx.** It calls the Neon metrics API directly with the user's session (`/neon/api/core/metrics/metrics/family_audit?familyRef=…&date=now`), the same report NIEx proxied. The user's decision is to assume session access works. The NIEx `/panels/family-audit/api/events` route stays for the PoC panel.
 - **2026-12-02: Podcast (native) reads episode data from Neon and uses NIEx only for generation.** Episode URLs, status and the enabled flag come from the article metadata (`/ObjectMetadata/DistributionChannels/Podcast`). Job progress and Force regenerate still call NIEx, which holds the TTS and Transistor secrets and the job state. When NIEx is down, the panel still shows the episode, audio, share link, insert and drag, but generation is unavailable.
+- **2026-12-02: Wave 2 built** on conf branch `feature/native-panels-wave2` (commits e19a30b..7fea8ed, local only, not pushed).
+  - External Sources: the teammate's panel was reworked in place, keeping its panelId, label, icon and areas. Valerio needs to be informed.
+  - QuickChart: uploads chart URLs straight to Neon, with Insert and Import-only actions.
+  - Article PDF: uses the same-origin gateway URL for the preview, download and new-tab links.
+- **2026-12-02: follow-up — one shared guarded upload/insert hook in `commons/`.** Three copies currently diverge (Podcast, ExternalSources, QuickChart), and Podcast can still get stuck on "Inserting…".
 - **2026-12-02: we don't wait for a host-side panel SDK.** The request has been raised with the Neon team. Until it exists, editor access goes through `panels/commons/NeonPanelEditor.ts` only.
