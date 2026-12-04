@@ -18,11 +18,11 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 
 | NIEx panel | Decision | Native status |
 |---|---|---|
-| family-audit | Wave 1 (pilot) | built (`panels/FamilyAudit`, tab "Object Audit (native)"). Runtime check pending; the real API response shape is unknown, so the panel offers "Copy raw response" |
+| family-audit | Wave 1 (pilot) | built (`panels/FamilyAudit`, tab "Object Audit (native)"). Local demorc check 2026-12-04: events and view switch OK. Dashboard item switch not yet checked |
 | podcast | Wave 1 (status, regenerate, insert, drag) | built (`panels/Podcast`, tab "Podcast (native)"). Runtime check pending |
-| external-sources (v2) | Wave 2: rework Valerio's native `ExternalSources` in place | built: all providers through the NIEx proxies, with v2's per-provider insert/drag rules. Runtime check pending |
-| quickchart | Wave 2 | built (`panels/QuickChart`, "QuickChart (native)"). Standalone: uploads straight to Neon. Runtime check pending |
-| article-pdf | Wave 2 | built (`panels/ArticlePdf`, "Article PDF (native)"). NIEx generates the PDF. Runtime check pending |
+| external-sources (v2) | Wave 2: rework Valerio's native `ExternalSources` in place | built: all providers through the NIEx proxies, Insert and drag for every provider. Local demorc check 2026-12-04: all providers list, search, insert (incl. Pexels and YouTube), drag and preview OK. To re-check: two different YouTube inserts must create two objects (upload name comes from the URL path) |
+| quickchart | Wave 2 | built (`panels/QuickChart`, "QuickChart (native)"). Standalone: uploads straight to Neon. 2026-12-04 fixes: URLs use `/chart.png` (Neon needs a file extension to type the upload) and each chart uploads as `qc-<id>.png` (a shared name returned the first chart every time). Re-check pending |
+| article-pdf | Wave 2 | built (`panels/ArticlePdf`, "Article PDF (native)"). NIEx generates the PDF. 2026-12-04: 503 because NIEx on Render reads from NEAP demorc, which was down; NIEx can never read local-sandbox articles. Use Demo mode locally; real check on a deployed environment |
 | trello | Wave 3 | not started |
 | social-publisher | Wave 3 | not started |
 | methode | Wave 3 | not started |
@@ -48,3 +48,4 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 - **2026-12-03: shared `commons/useGuardedUpload` hook done.** Podcast, ExternalSources and QuickChart all use it. It replaces the three diverging copies and fixes the Podcast stuck-"Inserting…" bug. It also ignores stale runs after an item switch and blocks double clicks.
 - **2026-12-03: External Sources supports Insert and drag for every provider.** The old per-provider limits were an iframe-era limitation (user decision). Videos insert with the VIDEO template and Transistor episodes with AUDIO. Provider inserts (Pexels, YouTube, DailyMotion) still need checking on a deployed environment.
 - **2026-12-02: we don't wait for a host-side panel SDK.** The request has been raised with the Neon team. Until it exists, editor access goes through `panels/commons/NeonPanelEditor.ts` only.
+- **2026-12-04: Local sandbox memory.** Intermittent 502s on uploads came from `demorc-contents` being OOMKilled (limit 1000 Mi); `demorc-core` was OOMKilled too. Raise the limits in the sandbox `values.yaml` before judging upload failures.
