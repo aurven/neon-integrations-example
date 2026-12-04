@@ -33,6 +33,7 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 
 ## Decisions log
 
+- **2026-12-04: Local sandbox memory.** Intermittent 502s on uploads came from `demorc-contents` being OOMKilled (limit 1000 Mi); `demorc-core` was OOMKilled too. Raise the limits in the sandbox `values.yaml` before judging upload failures.
 - **2026-12-02: ga4-analytics and smartocto are parked.** Both panels only render mock data (generated from the objectId) and have no real GA4 or Smartocto integration. Migrating them would mean rebuilding a mockup, and Chart.js would add weight to the shared `panels.js` bundle that every editor loads. Revisit once a real integration exists.
 - **2026-12-02: claude-chat is out of scope.** It stays as a NIEx iframe panel. Because of that, the SSE-through-gateway check was dropped from Phase 0.
 - **2026-12-02: shared code goes in `panels/commons/`** instead of being duplicated per panel. This is pending team confirmation (see above).
@@ -48,4 +49,3 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 - **2026-12-03: shared `commons/useGuardedUpload` hook done.** Podcast, ExternalSources and QuickChart all use it. It replaces the three diverging copies and fixes the Podcast stuck-"Inserting…" bug. It also ignores stale runs after an item switch and blocks double clicks.
 - **2026-12-03: External Sources supports Insert and drag for every provider.** The old per-provider limits were an iframe-era limitation (user decision). Videos insert with the VIDEO template and Transistor episodes with AUDIO. Provider inserts (Pexels, YouTube, DailyMotion) still need checking on a deployed environment.
 - **2026-12-02: we don't wait for a host-side panel SDK.** The request has been raised with the Neon team. Until it exists, editor access goes through `panels/commons/NeonPanelEditor.ts` only.
-- **2026-12-04: Local sandbox memory.** Intermittent 502s on uploads came from `demorc-contents` being OOMKilled (limit 1000 Mi); `demorc-core` was OOMKilled too. Raise the limits in the sandbox `values.yaml` before judging upload failures.
