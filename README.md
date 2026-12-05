@@ -11,11 +11,15 @@ A comprehensive Node.js integration hub built with Fastify that serves as a brid
 - **HTTPS Support**: Local SSL certificates for custom domain development
 - **Auto-restart**: Development mode with file watching using nodemon
 
+## Local Kubernetes sandbox
+
+NIEx can run as a guest of the local Rancher Desktop Neon sandbox (image built locally, Helm chart in `helmchart/`, reached through the sandbox APISIX gateway): `cp ../neon-integration-kit/.env.sandbox-demorc .` then `npm run sandbox:up -- --neon demorc` (`npm run sandbox:down -- --neon demorc` to remove). See [docs/k8s-sandbox.md](docs/k8s-sandbox.md).
+
 ## Quick Start
 
 ### Prerequisites
 
-- Node.js 20.x
+- Node.js 22.x (>= 22.15)
 - npm
 - Homebrew (for macOS SSL setup)
 
@@ -367,7 +371,7 @@ Bulk-create category families/categories and tag families/tags from indented out
 - Clear browser cache/certificate store if needed
 
 ### Development Issues
-- Check Node.js version: `node --version` (requires 20.x)
+- Check Node.js version: `node --version` (requires 22.x, >= 22.15)
 - Verify all environment variables are set in `.env`
 - Check server logs for specific error messages
 - Ensure port 54861 is not in use by another application
