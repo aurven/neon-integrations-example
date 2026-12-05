@@ -1,6 +1,6 @@
 .env*
 ssl/
-node_modules
+**/node_modules
 logs
 .git
 .worktrees

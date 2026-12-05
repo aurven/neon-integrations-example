@@ -1,0 +1,28 @@
+ARG BASE_IMAGE=node:22-alpine
+
+FROM ${BASE_IMAGE} AS builder
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY src/react-widgets/package.json src/react-widgets/package-lock.json ./src/react-widgets/
+RUN npm ci --prefix src/react-widgets
+COPY . .
+RUN npm run build:css \
+ && cd src/react-widgets \
+ && npm run build \
+ && npm run build:print-query-board \
+ && npm run build:nss-demo \
+ && npm run build:site-builder \
+ && npm run build:taxonomy-builder
+
+FROM ${BASE_IMAGE} AS runner
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY . .
+COPY --from=builder /app/public ./public
+RUN mkdir -p data logs config && chown -R 1001:1001 data logs config
+USER 1001
+EXPOSE 3000
+CMD ["node", "server.js"]
