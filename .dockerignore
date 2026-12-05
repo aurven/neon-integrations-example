@@ -12,3 +12,10 @@ config/neon-environments.json
 docs
 test
 .sandbox-values
+data/neon-config/*/
+data/neon-config/*.json
+data/iab-taxonomies/*.json
+.vscode
+**/.DS_Store
+imports
+tmp

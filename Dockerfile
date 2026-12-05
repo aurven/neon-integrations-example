@@ -24,6 +24,8 @@ COPY . .
 COPY --from=builder /app/public ./public
 # Writable at runtime (mount emptyDirs here with a read-only root fs): data logs config imports tmp
 RUN mkdir -p data logs config imports tmp && chown -R 1001:1001 data logs config imports tmp
+# Tracked seed data: the PVC mounted at /app/data hides the image copy, so start copies missing files in (never overwrites).
+COPY data /app/data-seed
 USER 1001
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["sh", "/app/scripts/docker-seed-start.sh"]
