@@ -1,13 +1,13 @@
 // Unit tests for scripts/sandbox/lib.mjs. Synthetic secret values only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import * as yaml from 'js-yaml';
 import {
-  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, checkPrereqs, neonHosts,
+  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, checkPrereqs, neonHosts, withTempDir,
 } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
@@ -91,4 +91,12 @@ test('checkPrereqs: one message per missing item, no secret values', () => {
   const leaky = checkPrereqs({ ...OK, ...input, env: { ARTIFACTORY_USER: 'u', ARTIFACTORY_TOKEN: '' }, kubeContext: null });
   assert.equal(leaky.length, 2);
   assert.ok(!leaky.join('\n').includes('synthetic-token-value'));
+});
+
+test('withTempDir removes the dir on success and on throw', () => {
+  let seen;
+  assert.equal(withTempDir('niex-t-', (d) => { seen = d; writeFileSync(join(d, 'f'), 'x'); return 7; }), 7);
+  assert.equal(existsSync(seen), false);
+  assert.throws(() => withTempDir('niex-t-', (d) => { seen = d; writeFileSync(join(d, 'f'), 'x'); throw new Error('boom'); }), /boom/);
+  assert.equal(existsSync(seen), false);
 });

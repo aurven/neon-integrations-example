@@ -11,12 +11,12 @@
 // temp dir removed in finally). Secret values are never printed.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts,
+  NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir,
 } from './sandbox/lib.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,13 +90,17 @@ if (rebuild || run('docker', ['image', 'inspect', IMAGE], { env: dockerEnv }).st
 } else step(`Image ${IMAGE} exists (use --rebuild to rebuild)`);
 
 step('Building chart dependencies');
-const tmp = mkdtempSync(join(tmpdir(), 'niex-helm-'));
 try {
-  const helmEnv = { ...process.env, HELM_REPOSITORY_CONFIG: join(tmp, 'repositories.yaml'), HELM_REPOSITORY_CACHE: join(tmp, 'cache') };
-  must(run('helm', ['repo', 'add', 'em-helm-virtual', HELM_REPO, '--username', process.env.ARTIFACTORY_USER, '--password-stdin'], { env: helmEnv, input: process.env.ARTIFACTORY_TOKEN }), 'helm repo add');
-  must(run('helm', ['dependency', 'build', join(root, 'helmchart')], { env: helmEnv }), 'helm dependency build');
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
+  withTempDir('niex-helm-', (tmp) => {
+    // Throws (never process.exit) so withTempDir removes the dir holding the repo credentials.
+    const mustThrow = (r, what) => { if (r.status !== 0) throw new Error(`${what} failed`); };
+    const helmEnv = { ...process.env, HELM_REPOSITORY_CONFIG: join(tmp, 'repositories.yaml'), HELM_REPOSITORY_CACHE: join(tmp, 'cache') };
+    mustThrow(run('helm', ['repo', 'add', 'em-helm-virtual', HELM_REPO, '--username', process.env.ARTIFACTORY_USER, '--password-stdin'], { env: helmEnv, input: process.env.ARTIFACTORY_TOKEN }), 'helm repo add');
+    mustThrow(run('helm', ['dependency', 'build', join(root, 'helmchart')], { env: helmEnv }), 'helm dependency build');
+  });
+} catch (e) {
+  console.error(`${e.message} (credential-free message; temp dir removed). Check ARTIFACTORY_USER/ARTIFACTORY_TOKEN and ${HELM_REPO}`);
+  process.exit(1);
 }
 
 const applyStdin = (input, what) => must(run('kubectl', ['apply', '-n', NAMESPACE, '-f', '-'], { input }), what);

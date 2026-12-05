@@ -6,6 +6,9 @@
 // (https://neon-bo-<env>.neon.test, same one NIS and the kit use) is the API base, so it is encoded as is.
 // The '/api' suffix in config/neon-environments.example.json belongs to a differently hosted Neon.
 import * as yaml from 'js-yaml';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const NAMESPACE = 'neon-integrations-example';
 export const SECRETS_NAME = 'neon-integrations-example-secrets';
@@ -79,4 +82,14 @@ export function checkPrereqs({ which, exists, env, kubeContext, helmReleaseExist
   if (!env.ARTIFACTORY_USER) problems.push('ARTIFACTORY_USER is not set');
   if (!env.ARTIFACTORY_TOKEN) problems.push('ARTIFACTORY_TOKEN is not set');
   return problems;
+}
+
+// Runs fn(dir) with a fresh temp dir and always removes it, on success and when fn throws.
+export function withTempDir(prefix, fn) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
