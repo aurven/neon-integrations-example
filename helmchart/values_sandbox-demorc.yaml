@@ -1,0 +1,37 @@
+# SANDBOX ONLY (local Rancher Desktop Neon sandbox). Never a Kubox layer: do not deploy to a real cluster.
+# Pre-created by scripts/sandbox-up.mjs: Secrets neon-integrations-example-secrets and -envs.
+# hostAliases: em-generic-chart has no hostAliases key, so the pod gets them from sandbox-up's helm
+# post-renderer (scripts/sandbox/post-render.mjs), using env SANDBOX_GATEWAY_IP (gateway ClusterIP) and
+# SANDBOX_NEON_HOSTS (comma separated neon-*-demorc.neon.test names). Host-based gateway routing means the
+# names must resolve to the gateway IP; pointing URLs at the in-cluster Service would not work.
+generic-chart:
+  imagePullSecrets: []
+  containers:
+    neon-integrations-example:
+      image:
+        repository: neon-integrations-example
+        tag: sandbox
+        pullPolicy: IfNotPresent
+      env:
+        # Sandbox gateway uses a self-signed certificate.
+        NODE_TLS_REJECT_UNAUTHORIZED:
+          value: "0"
+  awsSecrets: {}
+  # Helm replaces lists whole, so the route is repeated; only the host differs from values.yaml.
+  apisix:
+    routes:
+      - metadata:
+          name: neon-integrations-example
+        spec:
+          http:
+            - name: all
+              match:
+                hosts:
+                  - neon-integrations-example-demorc.neon.test
+                paths:
+                  - /*
+                methods: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+              backends:
+                - serviceName: neon-integrations-example
+                  servicePort: 3000
+              timeout: { connect: 5s, send: 60s, read: 60s }

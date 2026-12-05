@@ -1,0 +1,14 @@
+# Chart root: helmchart/ (Kubox layout). Never rename values.yaml; the cluster layers are values_*.yaml next to it.
+apiVersion: v2
+name: neon-integrations-example
+description: >-
+  neon-integrations-example (NIEx), the Neon integration hub for eidosmedia. One workload on
+  Platform Engineering's em-generic-chart: Deployment, APISIX route, ConfigMap, PVC.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: em-generic-chart
+    alias: generic-chart
+    version: "1.2026.05-95855"
+    repository: "https://artifactory.eidosmedia.sh/artifactory/helm-virtual"

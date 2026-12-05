@@ -1,0 +1,6 @@
+dependencies:
+- name: em-generic-chart
+  repository: https://artifactory.eidosmedia.sh/artifactory/helm-virtual
+  version: 1.2026.05-95855
+digest: sha256:bfece9001fea86945936f1338a86d8b6aece6be94a9aa03e5eb513c3d766fe35
+generated: "2026-12-05T18:51:14.626248+01:00"
