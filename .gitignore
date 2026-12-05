@@ -12,3 +12,5 @@ ssl
 .superpowers
 .worktrees
 config/neon-environments.json
+.env.sandbox-*
+.sandbox-values/

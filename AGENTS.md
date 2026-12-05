@@ -26,7 +26,7 @@ No specific test commands are configured. The project doesn't appear to have a f
 
 ## Architecture Overview
 
-This is a **Node.js-based integration hub** built with **Fastify** that serves as a bridge between **Neon CMS** and various external systems. The server runs on Node.js 20.x and uses Handlebars for templating.
+This is a **Node.js-based integration hub** built with **Fastify** that serves as a bridge between **Neon CMS** and various external systems. The server runs on Node.js 22.x (>=22.15) and uses Handlebars for templating.
 
 ### Core Integration Patterns
 

@@ -1,0 +1,14 @@
+.env*
+ssl/
+node_modules
+logs
+.git
+.worktrees
+.claude
+.superpowers
+.codex
+.agents
+config/neon-environments.json
+docs
+test
+.sandbox-values
