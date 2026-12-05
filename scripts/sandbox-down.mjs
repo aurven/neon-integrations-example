@@ -11,7 +11,15 @@ const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); process.exit(0); }
 const ni = args.indexOf('--neon');
 const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
-if (!validEnvId(envId)) { console.error(`${USAGE}\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)`); process.exit(2); }
+if (!validEnvId(envId)) {
+  // `npm run sandbox:down --neon demorc` makes npm swallow --neon and pass only `demorc`.
+  const bare = args.find((a) => validEnvId(a));
+  const hint = ni < 0 && bare
+    ? `\n\nGot a bare "${bare}" without --neon. npm swallows flags placed before "--": run\n  npm run sandbox:down -- --neon ${bare}\nor set NIEX_NEON_ENV=${bare}.`
+    : '';
+  console.error(`${USAGE}\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)${hint}`);
+  process.exit(2);
+}
 const purge = args.includes('--purge');
 
 const CONTEXT = 'rancher-desktop';

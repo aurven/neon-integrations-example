@@ -32,7 +32,15 @@ if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); proces
 const ni = args.indexOf('--neon');
 const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
 const rebuild = args.includes('--rebuild');
-if (!validEnvId(envId)) { console.error(`${USAGE}\n\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)`); process.exit(2); }
+if (!validEnvId(envId)) {
+  // `npm run sandbox:up --neon demorc` makes npm swallow --neon (it is an npm option) and pass only `demorc`.
+  const bare = args.find((a) => validEnvId(a));
+  const hint = ni < 0 && bare
+    ? `\n\nGot a bare "${bare}" without --neon. npm swallows flags placed before "--": run\n  npm run sandbox:up -- --neon ${bare}\nor set NIEX_NEON_ENV=${bare}.`
+    : '';
+  console.error(`${USAGE}\n\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)${hint}`);
+  process.exit(2);
+}
 
 const dockerSocket = join(homedir(), '.rd', 'docker.sock');
 const dockerEnv = { ...process.env, DOCKER_HOST: `unix://${dockerSocket}` };
