@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// Brings NIEx up in the local Rancher Desktop Neon sandbox (guest of Neon's APISIX gateway).
+//   node scripts/sandbox-up.mjs --neon <env> [--rebuild]      (env default: NIEX_NEON_ENV)
+// Needs: kubectl (context rancher-desktop), helm, docker, ARTIFACTORY_USER/ARTIFACTORY_TOKEN, and the env
+// file .env.sandbox-<env> (NEON_BO_URL, NEON_BO_API_KEY, NEON_USER_API_KEY; copy it from the kit).
+//
+// Deploy path (decision): helm 4 accepts only a post-renderer PLUGIN, not an executable, so the manifests are
+// rendered with `helm template`, piped through scripts/sandbox/post-render.mjs (hostAliases) and applied with
+// `kubectl apply` (so there is no Helm release; sandbox-down deletes by label). Rerun = re-apply (idempotent).
+// Secrets go to kubectl on stdin only; Artifactory creds only from env (helm repo add --password-stdin into a
+// temp dir removed in finally). Secret values are never printed.
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, delimiter } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts,
+} from './sandbox/lib.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const IMAGE = 'neon-integrations-example:sandbox';
+const HELM_REPO = process.env.NIEX_HELM_REPO_URL || 'https://artifactory.eidosmedia.sh/artifactory/helm-virtual';
+const USAGE = `Usage: node scripts/sandbox-up.mjs --neon <env> [--rebuild]
+  --neon <env>  Neon sandbox environment (default: $NIEX_NEON_ENV)
+  --rebuild     rebuild the image even if ${IMAGE} exists
+  --help        this text`;
+
+const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); process.exit(0); }
+const ni = args.indexOf('--neon');
+const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
+const rebuild = args.includes('--rebuild');
+if (!/^[a-z0-9-]+$/.test(envId)) { console.error(`${USAGE}\n\nmissing or invalid --neon <env>`); process.exit(2); }
+
+const dockerSocket = join(homedir(), '.rd', 'docker.sock');
+const dockerEnv = { ...process.env, DOCKER_HOST: `unix://${dockerSocket}` };
+const run = (cmd, a, o = {}) => spawnSync(cmd, a, { encoding: 'utf8', ...o });
+const which = (cmd) => (process.env.PATH || '').split(delimiter).some((d) => existsSync(join(d, cmd)));
+const envFile = join(root, `.env.sandbox-${envId}`);
+
+const kubeContext = which('kubectl') ? run('kubectl', ['config', 'current-context']).stdout.trim() || null : null;
+const problems = checkPrereqs({
+  which, exists: existsSync, env: process.env, kubeContext, envId, envFile, dockerSocket,
+  helmReleaseExists: (_ns, name) => {
+    if (!which('helm')) return false;
+    const r = run('helm', ['list', '-A', '-o', 'json']);
+    try { return JSON.parse(r.stdout).some((x) => x.name === name); } catch { return false; }
+  },
+});
+if (problems.length) {
+  console.error('Prerequisites not met, nothing was changed:');
+  for (const p of problems) console.error(`  - ${p}`);
+  if (!existsSync(envFile)) console.error(`  copy the env file with: cp ../neon-integration-kit/.env.sandbox-${envId} ${envFile} && chmod 600 ${envFile}`);
+  process.exit(1);
+}
+
+const must = (r, what) => { if (r.status !== 0) { console.error(`${what} failed${r.stderr ? `:\n${r.stderr}` : ''}`); process.exit(1); } return r; };
+const step = (m) => console.log(`==> ${m}`);
+
+const env = parseEnvFile(readFileSync(envFile, 'utf8'));
+const missingVars = ['NEON_BO_URL', 'NEON_BO_API_KEY', 'NEON_USER_API_KEY'].filter((k) => !env[k]);
+if (missingVars.length) { console.error(`${envFile} lacks: ${missingVars.join(', ')}`); process.exit(1); }
+
+const gatewayIp = must(run('kubectl', ['-n', 'apisix', 'get', 'svc', 'apisix-gateway', '-o', 'jsonpath={.spec.clusterIP}']), 'reading the apisix-gateway ClusterIP').stdout.trim();
+if (!gatewayIp) { console.error('apisix/apisix-gateway has no ClusterIP'); process.exit(1); }
+
+// Persisted keys (git-ignored .sandbox-values/, mode 600): generated once, reused on reruns. Paths only are printed.
+const valuesDir = join(root, '.sandbox-values');
+function persisted(name) {
+  const f = join(valuesDir, name);
+  if (existsSync(f)) return readFileSync(f, 'utf8').trim();
+  mkdirSync(valuesDir, { recursive: true });
+  const v = randomBytes(24).toString('hex');
+  writeFileSync(f, `${v}\n`, { mode: 0o600 });
+  chmodSync(f, 0o600);
+  return v;
+}
+const extApiKey = persisted('ext-apikey');
+const adminApiKey = persisted('admin-apikey');
+
+const niexHost = `neon-integrations-example-${envId}.neon.test`;
+const appUrl = `https://neon-app-${envId}.neon.test`;
+const hosts = neonHosts(envId);
+
+if (rebuild || run('docker', ['image', 'inspect', IMAGE], { env: dockerEnv }).status !== 0) {
+  step(`Building image ${IMAGE}`);
+  must(run('docker', ['build', '-t', IMAGE, root], { env: dockerEnv, stdio: ['ignore', 'inherit', 'inherit'] }), 'docker build');
+} else step(`Image ${IMAGE} exists (use --rebuild to rebuild)`);
+
+step('Building chart dependencies');
+const tmp = mkdtempSync(join(tmpdir(), 'niex-helm-'));
+try {
+  const helmEnv = { ...process.env, HELM_REPOSITORY_CONFIG: join(tmp, 'repositories.yaml'), HELM_REPOSITORY_CACHE: join(tmp, 'cache') };
+  must(run('helm', ['repo', 'add', 'em-helm-virtual', HELM_REPO, '--username', process.env.ARTIFACTORY_USER, '--password-stdin'], { env: helmEnv, input: process.env.ARTIFACTORY_TOKEN }), 'helm repo add');
+  must(run('helm', ['dependency', 'build', join(root, 'helmchart')], { env: helmEnv }), 'helm dependency build');
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+const applyStdin = (input, what) => must(run('kubectl', ['apply', '-n', NAMESPACE, '-f', '-'], { input }), what);
+
+step(`Creating namespace ${NAMESPACE} (if needed)`);
+applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'Namespace', metadata: { name: NAMESPACE } }), 'kubectl apply namespace');
+
+step('Applying Secrets (via stdin)');
+const envsJson = buildEnvironmentsJson(env, { envId, extApiKey, niexHost, appUrl });
+const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KEY, userApiKey: env.NEON_USER_API_KEY, environmentsJson: envsJson });
+applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets');
+
+step('Rendering chart, injecting hostAliases, applying');
+const rendered = must(run('helm', ['template', 'neon-integrations-example', join(root, 'helmchart'), '-n', NAMESPACE, '-f', join(root, 'helmchart', 'values_sandbox-demorc.yaml')], { maxBuffer: 64 * 1024 * 1024 }), 'helm template').stdout;
+const post = must(run('node', [join(root, 'scripts', 'sandbox', 'post-render.mjs')], {
+  input: rendered, env: { ...process.env, SANDBOX_GATEWAY_IP: gatewayIp, SANDBOX_NEON_HOSTS: hosts.join(',') },
+}), 'post-render');
+applyStdin(post.stdout, 'kubectl apply manifests');
+
+step('Waiting for rollout');
+await new Promise((resolve) => {
+  const p = spawn('kubectl', ['-n', NAMESPACE, 'rollout', 'status', 'deployment/neon-integrations-example', '--timeout=300s'], { stdio: 'inherit' });
+  p.on('exit', (code) => { if (code !== 0) { console.error('rollout did not complete (kubectl -n neon-integrations-example describe pod)'); process.exit(1); } resolve(); });
+});
+
+const kpf = process.getuid && process.getuid() === 0 ? 'kubectl port-forward -n apisix service/apisix-gateway 443:443'
+  : process.platform === 'win32' ? 'kubectl port-forward -n apisix service/apisix-gateway 443:443'
+    : 'sudo kubectl port-forward -n apisix service/apisix-gateway 443:443';
+console.log(`
+==> Ready. Add this line to /etc/hosts (the script never edits it):
+    127.0.0.1 ${niexHost}
+Forward the gateway's 443 (keep it running):
+    ${kpf}
+If Neon's own port-forward on 443 is already running, it already serves this host: skip this
+(a second forward fails with "address already in use").
+Then open:
+    https://${niexHost}/
+Ext apikey (header 'apikey') stored in: ${join(valuesDir, 'ext-apikey')}
+Admin apikey stored in: ${join(valuesDir, 'admin-apikey')}
+Secrets: ${SECRETS_NAME}, ${ENVS_NAME} in namespace ${NAMESPACE}. Tear down: node scripts/sandbox-down.mjs --neon ${envId} [--purge]`);

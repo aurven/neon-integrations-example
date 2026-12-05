@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Removes NIEx from the local sandbox: deletes everything labelled app.kubernetes.io/name=neon-integrations-example
+// (applied by sandbox-up.mjs via helm template | kubectl apply; there is no Helm release) and the two Secrets.
+// The PVC niex-data is kept unless --purge (which also deletes the namespace).
+//   node scripts/sandbox-down.mjs --neon <env> [--purge]
+import { spawnSync } from 'node:child_process';
+import { NAMESPACE, ENVS_NAME, SECRETS_NAME } from './sandbox/lib.mjs';
+
+const USAGE = 'Usage: node scripts/sandbox-down.mjs --neon <env> [--purge]';
+const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); process.exit(0); }
+const ni = args.indexOf('--neon');
+const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
+if (!/^[a-z0-9-]+$/.test(envId)) { console.error(`${USAGE}\nmissing or invalid --neon <env>`); process.exit(2); }
+const purge = args.includes('--purge');
+
+const kubectl = (a) => spawnSync('kubectl', a, { encoding: 'utf8' });
+const ctx = kubectl(['config', 'current-context']).stdout.trim();
+if (ctx !== 'rancher-desktop') { console.error(`kubectl context is '${ctx || 'none'}', expected 'rancher-desktop'. Nothing changed.`); process.exit(1); }
+if (kubectl(['get', 'ns', NAMESPACE]).status !== 0) { console.log(`Namespace ${NAMESPACE} not found: nothing to do.`); process.exit(0); }
+
+const label = 'app.kubernetes.io/name=neon-integrations-example';
+const del = (a) => { const r = kubectl(a); if (r.status !== 0) { console.error(r.stderr); process.exit(1); } process.stdout.write(r.stdout); };
+// The PVC carries the label too, so it is excluded from the label sweep and deleted only with --purge.
+del(['-n', NAMESPACE, 'delete', 'deployment,service,configmap,serviceaccount,apisixroute', '-l', label, '--ignore-not-found']);
+del(['-n', NAMESPACE, 'delete', 'secret', SECRETS_NAME, ENVS_NAME, '--ignore-not-found']);
+if (purge) {
+  del(['-n', NAMESPACE, 'delete', 'pvc', '-l', label, '--ignore-not-found']);
+  del(['delete', 'namespace', NAMESPACE, '--ignore-not-found']);
+  console.log(`Purged: PVC and namespace ${NAMESPACE} deleted. Local keys in .sandbox-values/ were kept.`);
+} else {
+  console.log(`Removed. The PVC niex-data was kept (data survives); use --purge to delete it and the namespace.`);
+}

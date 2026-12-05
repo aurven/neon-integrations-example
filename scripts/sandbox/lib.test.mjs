@@ -1,0 +1,94 @@
+// Unit tests for scripts/sandbox/lib.mjs. Synthetic secret values only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import * as yaml from 'js-yaml';
+import {
+  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, checkPrereqs, neonHosts,
+} from './lib.mjs';
+
+const require = createRequire(import.meta.url);
+const { loadRegistry } = require('../../src/helpers/neon-env/registry.js');
+
+const ENV = { NEON_BO_URL: 'https://neon-bo-demorc.neon.test', NEON_BO_API_KEY: 'synthetic-bo', NEON_USER_API_KEY: 'synthetic-user' };
+const OPTS = { envId: 'demorc', extApiKey: 'synthetic-ext', niexHost: 'neon-integrations-example-demorc.neon.test', appUrl: 'https://neon-app-demorc.neon.test' };
+
+test('parseEnvFile handles comments, blanks, quotes', () => {
+  const out = parseEnvFile(['# c', '', 'A=1', 'B="two words"', "C='x=y'", '  D = spaced ', 'export E=5', 'F=', 'bad line'].join('\n'));
+  assert.deepEqual(out, { A: '1', B: 'two words', C: 'x=y', D: 'spaced', E: '5', F: '' });
+});
+
+test('buildEnvironmentsJson loads through the registry loader', () => {
+  const doc = buildEnvironmentsJson(ENV, OPTS);
+  const dir = mkdtempSync(join(tmpdir(), 'niex-reg-'));
+  try {
+    const file = join(dir, 'neon-environments.json');
+    writeFileSync(file, JSON.stringify(doc));
+    const reg = loadRegistry({ paths: [file], envVars: { NEON_EXT_APIKEY: 'synthetic-admin' } });
+    const e = reg.list();
+    assert.equal(e.length, 1);
+    assert.equal(e[0].id, 'demorc');
+    assert.deepEqual(e[0].hosts.sort(), ['neon-app-demorc.neon.test', 'neon-integrations-example-demorc.neon.test']);
+    assert.equal(e[0].neon.bo.url, ENV.NEON_BO_URL);
+    assert.equal(e[0].neon.insecureTls, true);
+    assert.deepEqual(reg.skipped, []);
+    assert.equal(reg.loadError, undefined);
+    assert.equal(reg.source, 'file');
+    assert.equal(reg.adminApiKey, 'synthetic-admin');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('buildSecretManifests has the two Secrets of the chart contract', () => {
+  const m = buildSecretManifests({ adminApiKey: 'e', boApiKey: 'b', userApiKey: 'u', environmentsJson: { version: 1 } });
+  assert.equal(m.length, 2);
+  assert.ok(m.every((s) => s.kind === 'Secret' && s.metadata.namespace === 'neon-integrations-example'));
+  const byName = Object.fromEntries(m.map((s) => [s.metadata.name, s.stringData]));
+  assert.deepEqual(Object.keys(byName).sort(), ['neon-integrations-example-envs', 'neon-integrations-example-secrets']);
+  assert.deepEqual(byName['neon-integrations-example-secrets'], { NEON_EXT_APIKEY: 'e', NEON_BO_API_KEY: 'b', NEON_USER_API_KEY: 'u' });
+  assert.deepEqual(Object.keys(byName['neon-integrations-example-envs']), ['neon-environments.json']);
+  assert.deepEqual(JSON.parse(byName['neon-integrations-example-envs']['neon-environments.json']), { version: 1 });
+});
+
+const RENDERED = [
+  'apiVersion: v1\nkind: Service\nmetadata:\n  name: s\nspec:\n  ports: []',
+  'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: d\nspec:\n  template:\n    spec:\n      containers:\n        - name: c',
+].join('\n---\n');
+
+test('injectHostAliases touches only the Deployment and is idempotent', () => {
+  const once = injectHostAliases(RENDERED, '10.0.0.5', ['a.neon.test', 'b.neon.test']);
+  const docs = yaml.loadAll(once);
+  assert.equal(docs.length, 2);
+  assert.equal(docs[0].spec.template, undefined);
+  assert.equal(docs[0].spec.hostAliases, undefined);
+  assert.deepEqual(docs[1].spec.template.spec.hostAliases, [{ ip: '10.0.0.5', hostnames: ['a.neon.test', 'b.neon.test'] }]);
+  assert.equal(docs[1].spec.template.spec.containers[0].name, 'c');
+  assert.equal(injectHostAliases(once, '10.0.0.5', ['a.neon.test', 'b.neon.test']), once);
+});
+
+test('neonHosts derives the three sandbox hosts', () => {
+  assert.deepEqual(neonHosts('demorc'), ['neon-bo-demorc.neon.test', 'neon-app-demorc.neon.test', 'neon-fo-demorc.neon.test']);
+});
+
+const OK = {
+  which: () => true, exists: () => true,
+  env: { ARTIFACTORY_USER: 'u', ARTIFACTORY_TOKEN: 'synthetic-token-value' },
+  kubeContext: 'rancher-desktop', helmReleaseExists: () => true,
+};
+const input = { envId: 'demorc', envFile: '.env.sandbox-demorc', dockerSocket: '/s/docker.sock' };
+
+test('checkPrereqs: empty when all present', () => {
+  assert.deepEqual(checkPrereqs({ ...OK, ...input }), []);
+});
+
+test('checkPrereqs: one message per missing item, no secret values', () => {
+  const bad = checkPrereqs({
+    ...input, which: () => false, exists: () => false, env: {}, kubeContext: 'other', helmReleaseExists: () => false,
+  });
+  assert.equal(bad.length, 3 + 1 + 1 + 1 + 1 + 2);
+  const leaky = checkPrereqs({ ...OK, ...input, env: { ARTIFACTORY_USER: 'u', ARTIFACTORY_TOKEN: '' }, kubeContext: null });
+  assert.equal(leaky.length, 2);
+  assert.ok(!leaky.join('\n').includes('synthetic-token-value'));
+});
