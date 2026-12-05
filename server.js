@@ -354,6 +354,9 @@ fastify.post("/widgets/flash-rapido/publish", widgetHandlers.flashRapidoPublishH
 // Neon live events proxy (client-notifier SSE)
 fastify.post("/api/neon/events/subscribe", neonEventsHandlers.neonEventsSubscribeHandler);
 
+// Health probe (unauthenticated, no Neon call)
+require("./src/requestHandlers/health.js").registerHealth(fastify);
+
 /**
  *
  * Panels
