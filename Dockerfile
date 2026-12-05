@@ -22,7 +22,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY . .
 COPY --from=builder /app/public ./public
-RUN mkdir -p data logs config && chown -R 1001:1001 data logs config
+# Writable at runtime (mount emptyDirs here with a read-only root fs): data logs config imports tmp
+RUN mkdir -p data logs config imports tmp && chown -R 1001:1001 data logs config imports tmp
 USER 1001
 EXPOSE 3000
 CMD ["node", "server.js"]
