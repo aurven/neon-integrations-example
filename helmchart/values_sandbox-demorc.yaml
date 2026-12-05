@@ -6,6 +6,8 @@
 # post-renderer plugins, not executables). Host-based gateway routing means the
 # names must resolve to the gateway IP; pointing URLs at the in-cluster Service would not work.
 generic-chart:
+  # The Rancher Desktop node has no eidosmedia.com/workload label: drop the generated nodeAffinity/toleration.
+  nodeWorkload: ""
   imagePullSecrets: []
   containers:
     neon-integrations-example:
