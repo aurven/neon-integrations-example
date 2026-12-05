@@ -4,18 +4,25 @@
 // The PVC niex-data is kept unless --purge (which also deletes the namespace).
 //   node scripts/sandbox-down.mjs --neon <env> [--purge]
 import { spawnSync } from 'node:child_process';
-import { NAMESPACE, ENVS_NAME, SECRETS_NAME } from './sandbox/lib.mjs';
+import { validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME } from './sandbox/lib.mjs';
 
 const USAGE = 'Usage: node scripts/sandbox-down.mjs --neon <env> [--purge]';
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); process.exit(0); }
 const ni = args.indexOf('--neon');
 const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
-if (!/^[a-z0-9-]+$/.test(envId)) { console.error(`${USAGE}\nmissing or invalid --neon <env>`); process.exit(2); }
+if (!validEnvId(envId)) { console.error(`${USAGE}\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)`); process.exit(2); }
 const purge = args.includes('--purge');
 
-const kubectl = (a) => spawnSync('kubectl', a, { encoding: 'utf8' });
-const ctx = kubectl(['config', 'current-context']).stdout.trim();
+const CONTEXT = 'rancher-desktop';
+const spawned = (a) => {
+  const r = spawnSync('kubectl', a, { encoding: 'utf8' });
+  if (r.error) { console.error(`cannot run 'kubectl': ${r.error.code || r.error.message}. Is kubectl installed and on PATH? Nothing changed.`); process.exit(1); }
+  return r;
+};
+const ctx = (spawned(['config', 'current-context']).stdout || '').trim();
+// From here on every call is pinned to the sandbox context.
+const kubectl = (a) => spawned(['--context', CONTEXT, ...a]);
 if (ctx !== 'rancher-desktop') { console.error(`kubectl context is '${ctx || 'none'}', expected 'rancher-desktop'. Nothing changed.`); process.exit(1); }
 if (kubectl(['get', 'ns', NAMESPACE]).status !== 0) { console.log(`Namespace ${NAMESPACE} not found: nothing to do.`); process.exit(0); }
 

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import * as yaml from 'js-yaml';
 import {
+  validEnvId,
   parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, checkPrereqs, neonHosts, withTempDir,
 } from './lib.mjs';
 
@@ -88,9 +89,24 @@ test('checkPrereqs: one message per missing item, no secret values', () => {
     ...input, which: () => false, exists: () => false, env: {}, kubeContext: 'other', helmReleaseExists: () => false,
   });
   assert.equal(bad.length, 3 + 1 + 1 + 1 + 1 + 2);
-  const leaky = checkPrereqs({ ...OK, ...input, env: { ARTIFACTORY_USER: 'u', ARTIFACTORY_TOKEN: '' }, kubeContext: null });
+  const leaky = checkPrereqs({ ...OK, ...input, env: { ARTIFACTORY_USER: 'synthetic-user-xyz', ARTIFACTORY_TOKEN: 'synthetic-token-value' }, kubeContext: null, helmReleaseExists: () => false });
   assert.equal(leaky.length, 2);
   assert.ok(!leaky.join('\n').includes('synthetic-token-value'));
+  assert.ok(!leaky.join('\n').includes('synthetic-user-xyz'));
+});
+
+test('checkPrereqs: reports a missing values layer file', () => {
+  const layerFile = '/r/helmchart/values_sandbox-other.yaml';
+  const bad = checkPrereqs({ ...OK, ...input, layerFile, exists: (f) => f !== layerFile });
+  assert.equal(bad.length, 1);
+  assert.match(bad[0], /values_sandbox-other\.yaml/);
+  assert.deepEqual(checkPrereqs({ ...OK, ...input, layerFile }), []);
+});
+
+test('validEnvId rejects flags and odd names', () => {
+  assert.equal(validEnvId('demorc'), true);
+  assert.equal(validEnvId('a-1'), true);
+  for (const v of ['--rebuild', '-x', '', 'Demo', 'a b', undefined]) assert.equal(validEnvId(v), false);
 });
 
 test('withTempDir removes the dir on success and on throw', () => {

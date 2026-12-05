@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir,
+  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir,
 } from './sandbox/lib.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,17 +32,25 @@ if (args.includes('--help') || args.includes('-h')) { console.log(USAGE); proces
 const ni = args.indexOf('--neon');
 const envId = (ni >= 0 ? args[ni + 1] : process.env.NIEX_NEON_ENV) || '';
 const rebuild = args.includes('--rebuild');
-if (!/^[a-z0-9-]+$/.test(envId)) { console.error(`${USAGE}\n\nmissing or invalid --neon <env>`); process.exit(2); }
+if (!validEnvId(envId)) { console.error(`${USAGE}\n\nmissing or invalid --neon <env> (lowercase letters, digits and dashes, not starting with a dash)`); process.exit(2); }
 
 const dockerSocket = join(homedir(), '.rd', 'docker.sock');
 const dockerEnv = { ...process.env, DOCKER_HOST: `unix://${dockerSocket}` };
-const run = (cmd, a, o = {}) => spawnSync(cmd, a, { encoding: 'utf8', ...o });
+const CONTEXT = 'rancher-desktop';
+// Every kubectl/helm call is pinned to the sandbox context. A spawn failure (binary missing) becomes status 127.
+const run = (cmd, a, o = {}) => {
+  const pin = cmd === 'kubectl' ? ['--context', CONTEXT] : cmd === 'helm' ? ['--kube-context', CONTEXT] : [];
+  const r = spawnSync(cmd, [...pin, ...a], { encoding: 'utf8', ...o });
+  if (r.error) return { status: 127, stdout: '', stderr: `cannot run '${cmd}': ${r.error.code || r.error.message}` };
+  return r;
+};
 const which = (cmd) => (process.env.PATH || '').split(delimiter).some((d) => existsSync(join(d, cmd)));
 const envFile = join(root, `.env.sandbox-${envId}`);
+const layerFile = join(root, 'helmchart', `values_sandbox-${envId}.yaml`);
 
-const kubeContext = which('kubectl') ? run('kubectl', ['config', 'current-context']).stdout.trim() || null : null;
+const kubeContext = which('kubectl') ? (spawnSync('kubectl', ['config', 'current-context'], { encoding: 'utf8' }).stdout || '').trim() || null : null;
 const problems = checkPrereqs({
-  which, exists: existsSync, env: process.env, kubeContext, envId, envFile, dockerSocket,
+  which, exists: existsSync, env: process.env, kubeContext, envId, envFile, dockerSocket, layerFile,
   helmReleaseExists: (_ns, name) => {
     if (!which('helm')) return false;
     const r = run('helm', ['list', '-A', '-o', 'json']);
@@ -114,7 +122,7 @@ const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KE
 applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets');
 
 step('Rendering chart, injecting hostAliases, applying');
-const rendered = must(run('helm', ['template', 'neon-integrations-example', join(root, 'helmchart'), '-n', NAMESPACE, '-f', join(root, 'helmchart', 'values_sandbox-demorc.yaml')], { maxBuffer: 64 * 1024 * 1024 }), 'helm template').stdout;
+const rendered = must(run('helm', ['template', 'neon-integrations-example', join(root, 'helmchart'), '-n', NAMESPACE, '-f', layerFile], { maxBuffer: 64 * 1024 * 1024 }), 'helm template').stdout;
 const post = must(run('node', [join(root, 'scripts', 'sandbox', 'post-render.mjs')], {
   input: rendered, env: { ...process.env, SANDBOX_GATEWAY_IP: gatewayIp, SANDBOX_NEON_HOSTS: hosts.join(',') },
 }), 'post-render');
@@ -122,20 +130,21 @@ applyStdin(post.stdout, 'kubectl apply manifests');
 
 step('Waiting for rollout');
 await new Promise((resolve) => {
-  const p = spawn('kubectl', ['-n', NAMESPACE, 'rollout', 'status', 'deployment/neon-integrations-example', '--timeout=300s'], { stdio: 'inherit' });
+  const p = spawn('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'rollout', 'status', 'deployment/neon-integrations-example', '--timeout=300s'], { stdio: 'inherit' });
   p.on('exit', (code) => { if (code !== 0) { console.error('rollout did not complete (kubectl -n neon-integrations-example describe pod)'); process.exit(1); } resolve(); });
 });
 
 const kpf = process.getuid && process.getuid() === 0 ? 'kubectl port-forward -n apisix service/apisix-gateway 443:443'
   : process.platform === 'win32' ? 'kubectl port-forward -n apisix service/apisix-gateway 443:443'
     : 'sudo kubectl port-forward -n apisix service/apisix-gateway 443:443';
+const curlHint = `curl -k --resolve ${niexHost}:443:127.0.0.1 https://${niexHost}/healthz`;
 console.log(`
-==> Ready. Add this line to /etc/hosts (the script never edits it):
+==> Ready. Neon's own gateway listener on 127.0.0.1:443 usually already serves this host. Try:
+    ${curlHint}
+For a browser add this line to /etc/hosts (the script never edits it):
     127.0.0.1 ${niexHost}
-Forward the gateway's 443 (keep it running):
+Only if nothing listens on 443, forward the gateway (keep it running; a second forward fails with "address already in use"):
     ${kpf}
-If Neon's own port-forward on 443 is already running, it already serves this host: skip this
-(a second forward fails with "address already in use").
 Then open:
     https://${niexHost}/
 Ext apikey (header 'apikey') stored in: ${join(valuesDir, 'ext-apikey')}

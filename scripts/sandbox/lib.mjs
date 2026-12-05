@@ -72,16 +72,22 @@ export function injectHostAliases(manifestsYaml, ip, hostnames) {
   return docs.map((d) => yaml.dump(d, { lineWidth: -1, noRefs: true })).join('---\n');
 }
 
-export function checkPrereqs({ which, exists, env, kubeContext, helmReleaseExists, envId, envFile, dockerSocket }) {
+export function checkPrereqs({ which, exists, env, kubeContext, helmReleaseExists, envId, envFile, dockerSocket, layerFile }) {
   const problems = [];
   for (const cmd of ['kubectl', 'helm', 'docker']) if (!which(cmd)) problems.push(`'${cmd}' not found on PATH`);
   if (!exists(dockerSocket)) problems.push(`docker socket ${dockerSocket} not found (is Rancher Desktop running with the dockerd engine?)`);
   if (kubeContext !== 'rancher-desktop') problems.push(`kubectl context is '${kubeContext ?? 'none'}', expected 'rancher-desktop'`);
   if (!helmReleaseExists(envId, envId)) problems.push(`Neon sandbox release '${envId}' not found (helm -n ${envId} status ${envId}); bring the Neon sandbox up first`);
+  if (layerFile && !exists(layerFile)) problems.push(`values layer ${layerFile} not found (only environments with a helmchart/values_sandbox-<env>.yaml layer are supported)`);
   if (!exists(envFile)) problems.push(`env file ${envFile} not found`);
   if (!env.ARTIFACTORY_USER) problems.push('ARTIFACTORY_USER is not set');
   if (!env.ARTIFACTORY_TOKEN) problems.push('ARTIFACTORY_TOKEN is not set');
   return problems;
+}
+
+// Env id: lowercase alphanumerics and dashes, not starting with a dash (so a flag is never taken as a name).
+export function validEnvId(v) {
+  return typeof v === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(v);
 }
 
 // Runs fn(dir) with a fresh temp dir and always removes it, on success and when fn throws.

@@ -20,10 +20,10 @@
 - No secret in git, image layers, chart values, docs, plans, or logs, and never write a secret value (not even a prefix) into any file. `ARTIFACTORY_USER`/`ARTIFACTORY_TOKEN` come from the environment only; helm repo config goes in a temp dir removed on exit. `.env.sandbox-*` git-ignored.
 - `NODE_TLS_REJECT_UNAUTHORIZED=0` only in the sandbox values layer.
 - Only app-code change allowed: `GET /healthz`. Fastify and `neon-bo-api*.js` stay as is.
-- Chart dependency: `em-generic-chart` `1.2026.05-95855` from `https://artifactory.eidosmedia.sh/artifactory/helm-virtual` (reference copy unpacked at `/private/tmp/claude-503/s/052288802358/scratchpad/chart/em-generic-chart`; has `persistentVolumes:`, `secrets:`, `volumes:`; **no `hostAliases` found**).
-- Kit template to copy: `/Users/aureliano.ventrella/Repos/neon-integration-kit/template` (`helmchart/`, `scripts/chart-test.mjs`). Pattern reference: `/Users/aureliano.ventrella/Repos/neon-import-server/scripts/sandbox-up.sh` (hostAliases/TLS logic near line 1255) and `docs/local-k8s-sandbox.md`.
+- Chart dependency: `em-generic-chart` `1.2026.05-95855` from `https://artifactory.eidosmedia.sh/artifactory/helm-virtual` (reference copy unpacked at `<unpacked em-generic-chart>`; has `persistentVolumes:`, `secrets:`, `volumes:`; **no `hostAliases` found**).
+- Kit template to copy: `<kit checkout>/template` (`helmchart/`, `scripts/chart-test.mjs`). Pattern reference: `<nis checkout>/scripts/sandbox-up.sh` (hostAliases/TLS logic near line 1255) and `docs/local-k8s-sandbox.md`.
 - Cluster facts: context `rancher-desktop`; Neon release/namespace `demorc`; gateway Service `apisix/apisix-gateway` (read its ClusterIP at run time); Neon hosts `neon-bo-demorc.neon.test`, `neon-app-demorc.neon.test`, `neon-fo-demorc.neon.test` resolve to 127.0.0.1 on the host, so **inside a pod they must be pinned to the gateway ClusterIP**.
-- Sandbox secrets: `/Users/aureliano.ventrella/Repos/neon-integration-kit/.env.sandbox-demorc` (keys `NEON_BO_URL`, `NEON_BO_API_KEY`, `NEON_USER_API_KEY`, `NEON_SERVICE_USER_ID`, `NEON_WEBHOOK_SECRET`). Copy to repo root as `.env.sandbox-demorc` (mode 600). Never print values.
+- Sandbox secrets: `<kit checkout>/.env.sandbox-demorc` (keys `NEON_BO_URL`, `NEON_BO_API_KEY`, `NEON_USER_API_KEY`, `NEON_SERVICE_USER_ID`, `NEON_WEBHOOK_SECRET`). Copy to repo root as `.env.sandbox-demorc` (mode 600). Never print values.
 
 ## Review Focus
 
@@ -118,7 +118,7 @@ CLI: `sandbox-up.mjs --neon <env> [--rebuild]`, `sandbox-down.mjs --neon <env> [
 
 **Files:** Create `docs/k8s-sandbox.md`; modify `README.md` (one-paragraph pointer), `.claude/CLAUDE.md` (Commands: sandbox up/down line).
 
-- [ ] **Step 1:** `cp /Users/aureliano.ventrella/Repos/neon-integration-kit/.env.sandbox-demorc ./.env.sandbox-demorc && chmod 600 .env.sandbox-demorc`; confirm `git status` does not list it.
+- [ ] **Step 1:** `cp <kit checkout>/.env.sandbox-demorc ./.env.sandbox-demorc && chmod 600 .env.sandbox-demorc`; confirm `git status` does not list it.
 - [ ] **Step 2:** `node scripts/sandbox-up.mjs --neon demorc`. Expected: Helm release deployed, pod Ready (`kubectl -n neon-integrations-example get pods`).
 - [ ] **Step 3:** Verify: pod logs show registry loaded env `demorc` with no warnings about invalid entries; `curl -k --resolve neon-integrations-example-demorc.neon.test:443:127.0.0.1 https://neon-integrations-example-demorc.neon.test/healthz` -> 200 (if port 443 is not forwarded, use `kubectl port-forward` and say so); UI index returns HTML; run one read-only authenticated endpoint that calls the Neon BO (find one via `server.js` / `src/requestHandlers/neon-config.js`) with the generated ext apikey and confirm data from the sandbox; if it fails on TLS or DNS, diagnose with `kubectl exec ... -- node -e` fetching the BO URL and fix the layer/post-renderer, not the app. Do not print the apikey in any output you keep.
 - [ ] **Step 4:** Rerun `sandbox-up` (idempotent, still Ready). `sandbox-down` then `sandbox-up` again: `data/` PVC content survives (write a marker file via `kubectl exec`, check after the cycle).

@@ -42,7 +42,7 @@ For Neon environment `<env>` (for example `demorc`):
 
 Neon's gateway routes by Host header, so `neon-bo-<env>.neon.test` must resolve to the gateway, not to 127.0.0.1 and not to an in-cluster Service. The `em-generic-chart` has no `hostAliases` key, so the post-renderer `scripts/sandbox/post-render.mjs` adds `hostAliases` to the Deployment mapping `neon-bo-`, `neon-app-` and `neon-fo-<env>.neon.test` to the **ClusterIP** of `apisix/apisix-gateway` (read at deploy time). The gateway uses a self-signed certificate, so the sandbox layer sets `NODE_TLS_REJECT_UNAUTHORIZED=0`. This is for the sandbox only; the base `values.yaml` does not set it.
 
-`neon-environments.json` (Secret `neon-integrations-example-envs`, mounted at `/etc/secrets`) holds `neon.bo.url` without an `/api` suffix, because NIEx appends API paths itself. Verified live: the startup fetch of content types, workflows and workfolders from the BO succeeds.
+`neon-environments.json` (Secret `neon-integrations-example-envs`, mounted at `/etc/secrets`) holds `neon.bo.url` without an `/api` suffix, because NIEx appends API paths itself. The startup fetch of content types, workflows and workfolders from the BO confirms the form.
 
 ## Reaching the app
 
@@ -54,7 +54,7 @@ curl -k --resolve $H:443:127.0.0.1 https://$H/healthz
 curl -k --resolve $H:443:127.0.0.1 -H "apikey: $(cat .sandbox-values/ext-apikey)" https://$H/neon/config
 ```
 
-This goes through the gateway and the ApisixRoute. The gateway's LoadBalancer EXTERNAL-IP (for example 192.168.64.4) was not reachable from the host on this machine ("Network is unreachable"). For a browser, add `127.0.0.1 <host>` to `/etc/hosts` (the scripts never edit it). If nothing listens on 443, run `sudo kubectl port-forward -n apisix service/apisix-gateway 443:443`. As a last resort bypass the gateway (the ApisixRoute is then not exercised):
+This goes through the gateway and the ApisixRoute. The gateway's LoadBalancer external IP may not be reachable from the host ("Network is unreachable"), so it is not used. For a browser, add `127.0.0.1 <host>` to `/etc/hosts` (the scripts never edit it). Only as a fallback, if nothing listens on 443, run `sudo kubectl port-forward -n apisix service/apisix-gateway 443:443` (the same hint `sandbox-up` prints). As a last resort bypass the gateway (the ApisixRoute is then not exercised):
 
 ```bash
 kubectl port-forward -n neon-integrations-example svc/neon-integrations-example 13001:3000
@@ -63,7 +63,9 @@ curl http://127.0.0.1:13001/healthz
 
 ## Data persistence
 
-`/app/data` is the PVC `niex-data` (1Gi, storage class `local-path`, `fsGroup` makes it writable by uid 1001). The `local-path` class uses `WaitForFirstConsumer`, so the PVC stays `Pending` until the pod is scheduled; that is normal. `logs`, `config`, `imports`, `tmp` are writable mounts (the image root filesystem is read-only). `sandbox-down` keeps the PVC, so data survives a down/up cycle (checked with a marker file); `--purge` deletes the PVC and the namespace. The generated keys in `.sandbox-values/` are kept either way.
+`/app/data` is the PVC `niex-data` (1Gi, storage class `local-path`, `fsGroup` makes it writable by uid 1001). The `local-path` class uses `WaitForFirstConsumer`, so the PVC stays `Pending` until the pod is scheduled; that is normal. `logs`, `config`, `imports`, `tmp` and `apptmp` (`/app/tmp`) are writable emptyDir mounts (the image root filesystem is read-only). `/app/config` is an emptyDir: UI writes to `config/neon-environments.json` are lost on restart and ignored anyway, because `/etc/secrets/neon-environments.json` is read first.
+
+**Seeding:** the PVC hides the image's `data/`, so the image keeps a copy in `/app/data-seed` and `scripts/docker-seed-start.sh` (the container command) copies files missing from `/app/data` at every start, never overwriting existing ones. Tracked defaults such as `data/tag-manager/*.json` therefore appear on a fresh PVC; edits survive restarts. To get new seed files after a change, they are copied on the next start; to reset everything use `--purge`. `sandbox-down` keeps the PVC, so data survives a down/up cycle (checked with a marker file); `--purge` deletes the PVC and the namespace. The generated keys in `.sandbox-values/` are kept either way.
 
 ## How the deploy works (and why)
 
