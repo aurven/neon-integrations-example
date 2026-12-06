@@ -16,7 +16,7 @@ Run: `node scripts/provider-checks/probe-endpoints.mjs scripts/provider-checks/f
 ## Providers shipped in batch 1
 
 All five are Neon URL proxy types. Auth: none. Secret: none (public oEmbed / lookup endpoints, no key injected).
-Role for each: `PROVIDER_<NAME>` with `UPLOAD`. Directory and NeonApp must be restarted (reload) before the role can be assigned.
+Role for each: `PROVIDER_<NAME>` with `UPLOAD` for editors, plus `CONFIGURE` for the user running setup. Order after the values change: reload, restart Directory and NeonApp, assign roles, then `neon applysetup`.
 
 | Provider | Upstream domain | NeonApp route | BO route | iframe host(s) for `appDomainsFrame` | Role |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Role for each: `PROVIDER_<NAME>` with `UPLOAD`. Directory and NeonApp must be re
 | soundcloud | soundcloud.com | `/neon/api/soundcloud/*` | `/soundcloud/*` | https://w.soundcloud.com | `PROVIDER_SOUNDCLOUD` (`UPLOAD`) |
 | applepodcasts | itunes.apple.com | `/neon/api/applepodcasts/*` | `/applepodcasts/*` | https://embed.podcasts.apple.com | `PROVIDER_APPLEPODCASTS` (`UPLOAD`) |
 
-Sandbox: routes and `appDomainsFrame` origins were added to the demorc `values.yaml` with
+Sandbox: routes and `appDomainsFrame` origins were added to the demorc `values-minimal.yaml` (the live sandbox file) with
 `node scripts/provider-checks/add-sandbox-providers.mjs <values.yaml> scripts/provider-checks/fixtures/embed-batch-1.json`
 (idempotent, writes a `.bak`). Applying them to the cluster (`neon reload`, `neon applysetup`) is a separate step.
 
