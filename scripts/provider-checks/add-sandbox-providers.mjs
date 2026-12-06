@@ -5,6 +5,9 @@
 // A fixture provider may set providerName when the Neon provider differs from the type key
 // (flourishchart -> flourish). If a provider block already exists with a different `domain:`,
 // only that line is replaced (`updated <name> domain <old> -> <new>`). Idempotent.
+// A fixture provider may set "headers": {"Name": "value"} (non-secret static headers, e.g. User-Agent);
+// they are written under headers.set next to X-Neon-Provider when the block is created (existing blocks
+// are not modified). Header names matching /authorization|token|secret|key|cookie/i are rejected (exit 1).
 // Writes <values.yaml>.bak before changing anything. Prints only names and hosts, never file content (the values file contains secrets).
 // Assumes provider keys under `providers:` are indented 6 spaces (providers: at 4). Refuses to write
 // (exit 1) if the appDomainsFrame value starts with a quote or contains `#` (unsafe to append to).
@@ -39,6 +42,14 @@ for (let i = provIdx + 1; i < lines.length; i++) {
   if (m) { existing.add(m[1]); blockStart[m[1]] = i; }
 }
 
+const SECRET_HEADER = /authorization|token|secret|key|cookie/i;
+for (const [key, p] of Object.entries(fixtures.providers)) {
+  for (const [h, v] of Object.entries(p.headers || {})) {
+    if (SECRET_HEADER.test(h)) { console.error(`FAIL provider ${key}: header "${h}" looks like a secret; static fixture headers must be non-secret`); process.exit(1); }
+    if (/[\r\n"]/.test(String(v))) { console.error(`FAIL provider ${key}: header "${h}" value has quotes or newlines`); process.exit(1); }
+  }
+}
+
 const block = (name, p) => [
   `      ${name}:`,
   '        enabled: true',
@@ -60,6 +71,7 @@ const block = (name, p) => [
   '        headers:',
   '          set:',
   `            X-Neon-Provider: "${name}"`,
+  ...Object.entries(p.headers || {}).map(([h, v]) => `            ${h}: "${v}"`),
 ];
 
 const addedProviders = [];
