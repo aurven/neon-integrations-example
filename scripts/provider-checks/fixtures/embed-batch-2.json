@@ -48,9 +48,9 @@
     }
   },
   "cases": [
-    { "url": "https://public.flourish.studio/visualisation/1810417/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
-    { "url": "https://flo.uri.sh/visualisation/1810417/embed", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
-    { "url": "https://flourish.studio/visualisation/1810417/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
+    { "url": "https://public.flourish.studio/visualisation/12386110/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "12386110" }, "externalRef": "flourish-visualisation-12386110" },
+    { "url": "https://flo.uri.sh/visualisation/12386110/embed", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "12386110" }, "externalRef": "flourish-visualisation-12386110" },
+    { "url": "https://flourish.studio/visualisation/12386110/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "12386110" }, "externalRef": "flourish-visualisation-12386110" },
     { "url": "https://public.flourish.studio/story/184765/", "type": "flourishchart", "groups": { "kind": "story", "id": "184765" }, "externalRef": "flourish-story-184765" },
 
     { "url": "https://datawrapper.dwcdn.net/t4fiQ/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
