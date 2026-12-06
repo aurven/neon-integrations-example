@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embed providers batch 2 - PM checks</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1b1b1b; --muted:#666; --card:#fff; --line:#ddd; --pass:#1a7f37; --fail:#c62828; --note:#b26a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161616; --fg:#eee; --muted:#aaa; --card:#222; --line:#444; --pass:#4caf50; --fail:#ef5350; --note:#ffb74d; } }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif; margin:0; padding:16px; max-width:960px; margin-inline:auto; }
+  h1 { font-size:22px; } h2 { font-size:18px; margin:0 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin:16px 0; }
+  .url { display:flex; gap:8px; align-items:center; margin:4px 0; flex-wrap:wrap; }
+  .url code { word-break:break-all; flex:1 1 300px; }
+  button { cursor:pointer; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  button.primary { background:#2457d6; color:#fff; border-color:#2457d6; padding:8px 16px; }
+  .check { border-top:1px solid var(--line); padding:10px 0; }
+  .check p { margin:0 0 6px; }
+  .ctl { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .ctl label { cursor:pointer; }
+  .ctl input[type=text] { flex:1 1 220px; padding:4px 6px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
+  .pass { color:var(--pass); } .fail { color:var(--fail); } .note { color:var(--note); }
+  .muted { color:var(--muted); } .caveat { color:var(--note); font-size:13px; }
+  textarea { width:100%; min-height:180px; box-sizing:border-box; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; font:12px/1.4 ui-monospace,monospace; }
+  #status { margin-left:8px; }
+</style>
+</head>
+<body>
+<h1>Embed providers batch 2 - checks</h1>
+<div class="card">
+  <h2>Before you start</h2>
+  <ol>
+    <li>Give the admin user UPLOAD and CONFIGURE on PROVIDER_DATAWRAPPER, PROVIDER_INFOGRAM, PROVIDER_THINGLINK, PROVIDER_SCRIBD, PROVIDER_ISSUU (Flourish already exists).</li>
+    <li>Then the controller runs <code>neon applysetup</code>.</li>
+    <li>Check the env-setup job completed: <code>kubectl -n demorc get jobs | grep env-setup</code> shows Complete.</li>
+    <li>Hard-reload the NeonApp browser tab.</li>
+  </ol>
+</div>
+<p class="muted">For each provider, work through the 5 checks in Neon (Convergent workspace), mark Pass / Fail / Note, then press <b>Copy results</b> and paste the text back in the chat.
+Objects land in the "Interactive Components" folder. Articles in the Contributions or Wires workspaces may not have that folder.</p>
+<div id="app"></div>
+
+<div class="card">
+  <button class="primary" id="copy">Copy results</button><span id="status" class="muted"></span>
+  <p class="muted">If copying does not work, select the text below (click, then Ctrl/Cmd+A) and copy it manually.</p>
+  <textarea id="out" readonly></textarea>
+</div>
+
+<script>
+(function () {
+  var PROVIDERS = [
+    { name: 'flourish', label: 'Flourish', urls: ['https://public.flourish.studio/visualisation/1810417/', 'https://flo.uri.sh/visualisation/1810417/embed'],
+      caveat: 'Known: Flourish oEmbed has no title, so the object title is expected to be "Flourish visualisation 1810417" (generic, not a failure). Flourish objects created before this batch should still render.' },
+    { name: 'datawrapper', label: 'Datawrapper', urls: ['https://datawrapper.dwcdn.net/t4fiQ/', 'https://datawrapper.dwcdn.net/t4fiQ/?utm_source=x'] },
+    { name: 'infogram', label: 'Infogram', urls: ['https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo', 'https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo?live'] },
+    { name: 'thinglink', label: 'ThingLink', urls: ['https://www.thinglink.com/scene/1362022105612288001'],
+      caveat: 'Known: ThingLink oEmbed has no title, so the object title is expected to be "ThingLink Scene 1362022105612288001" (generic, not a failure).' },
+    { name: 'scribd', label: 'Scribd', urls: ['https://www.scribd.com/document/453740571/Que-es-Scribd', 'https://www.scribd.com/doc/453740571'],
+      caveat: 'Scribd oEmbed returns HTML to browser User-Agents; the route sends User-Agent Neon/1.0. A missing or garbled title in check 4 means that header is not applied.' },
+    { name: 'issuu', label: 'Issuu', urls: ['https://issuu.com/timglobal-europe/docs/mediakit_2025_web', 'https://issuu.com/timglobal-europe/docs/mediakit_2025_web?fr=x'] }
+  ];
+  var LIB = 'Interactive Components';
+  function checks(p) {
+    var second = 'Paste the second URL form (' + p.urls[1] + ') in the body of the same article, or in another article. The same object is reused: no new object appears in the ' + LIB + ' folder.';
+    var title = 'In the Neon navigation, open the "' + LIB + '" folder. The ' + p.label + ' object is listed with a readable title' + (p.caveat ? ' (see the note above for the expected title)' : '') + '.';
+    return [
+      'Open any article in the Convergent workspace (it opens in the Story Editor), click inside the body text and paste the URL above. The ' + p.label + ' component appears with the chart/document visible (not blank, not an error box).',
+      second,
+      'Open the component Settings: change Layout, set a caption (it appears under the component) and change Height (type a value such as 800 in the field; it accepts typing). The component updates after each change.',
+      title,
+      'Use the search and set the filter to Providers. "' + p.label + '" (' + p.name + ') is listed as a provider.'
+    ];
+  }
+  var state = {}; try { state = JSON.parse(localStorage.getItem('embed-batch-2') || '{}'); } catch (e) {}
+  function save() { try { localStorage.setItem('embed-batch-2', JSON.stringify(state)); } catch (e) {} }
+  function el(t, props, kids) { var e = document.createElement(t); for (var k in props || {}) e[k] = props[k]; (kids || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+
+  function copyText(text, done) {
+    function fallback() { var t = document.getElementById('out'); t.focus(); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+
+  var app = document.getElementById('app');
+  PROVIDERS.forEach(function (p) {
+    var card = el('div', { className: 'card' });
+    card.appendChild(el('h2', {}, [p.label + ' (' + p.name + ')']));
+    p.urls.forEach(function (u, i) {
+      var b = el('button', { textContent: 'Copy' });
+      b.onclick = function () { var tmp = document.createElement('textarea'); tmp.value = u; document.body.appendChild(tmp); tmp.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(tmp); b.textContent = ok ? 'Copied' : 'Select manually'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+      card.appendChild(el('div', { className: 'url' }, [el('span', { className: 'muted', textContent: 'URL ' + (i + 1) }), el('code', { textContent: u }), b]));
+    });
+    if (p.caveat) card.appendChild(el('p', { className: 'caveat', textContent: p.caveat }));
+    checks(p).forEach(function (txt, i) {
+      var key = p.name + '-' + (i + 1);
+      var s = state[key] || { r: '', n: '' };
+      var ctl = el('div', { className: 'ctl' });
+      [['pass', 'Pass'], ['fail', 'Fail'], ['note', 'Note']].forEach(function (o) {
+        var inp = el('input', { type: 'radio', name: key, value: o[0], checked: s.r === o[0] });
+        inp.onchange = function () { s.r = o[0]; state[key] = s; save(); render(); };
+        ctl.appendChild(el('label', { className: o[0] }, [inp, ' ' + o[1]]));
+      });
+      var note = el('input', { type: 'text', placeholder: 'note (optional)', value: s.n });
+      note.oninput = function () { s.n = note.value; state[key] = s; save(); render(); };
+      ctl.appendChild(note);
+      card.appendChild(el('div', { className: 'check' }, [el('p', {}, [el('b', { textContent: 'Check ' + (i + 1) + '. ' }), txt]), ctl]));
+    });
+    app.appendChild(card);
+  });
+
+  function render() {
+    var rows = [];
+    PROVIDERS.forEach(function (p) {
+      checks(p).forEach(function (_, i) {
+        var s = state[p.name + '-' + (i + 1)] || { r: '', n: '' };
+        rows.push([p.name, 'check ' + (i + 1), s.r || 'not run', s.n.replace(/\s+/g, ' ')].join(' - '));
+      });
+    });
+    document.getElementById('out').value = 'provider - check - result - note\n' + rows.join('\n');
+  }
+  render();
+  document.getElementById('copy').onclick = function () {
+    copyText(document.getElementById('out').value, function (ok) {
+      document.getElementById('status').textContent = ok ? 'Copied to clipboard.' : 'Copy blocked: select the text below and copy it manually.';
+    });
+  };
+})();
+</script>
+</body>
+</html>
