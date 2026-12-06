@@ -8,12 +8,38 @@ Run: `node scripts/provider-checks/probe-endpoints.mjs scripts/provider-checks/f
 | Provider | info | iframe | decision |
 |---|---|---|---|
 | vimeo | PASS (`title`) | PASS | go |
-| tiktok | FAIL (oEmbed returns 200 JSON but no `title` field) | PASS | info needs a decision (see Later) |
+| tiktok | FAIL (oEmbed returns 200 JSON but no `title` field) | PASS | shipped, generic title (see Caveats) |
 | spotify | PASS (`title`) | PASS | go |
 | soundcloud | PASS (`title`) | PASS | go |
-| applepodcasts | FAIL (episode-id lookup returns 0 results) | PASS (`frame-ancestors 'self' https: http:`) | info needs a decision (see Later) |
+| applepodcasts | FAIL (episode-id lookup returns 0 results); show lookup `lookup?id={showId}` PASS (`results.0.collectionName`) | PASS (`frame-ancestors 'self' https: http:`) | shipped, generic title (see Caveats) |
+
+## Providers shipped in batch 1
+
+All five are Neon URL proxy types. Auth: none. Secret: none (public oEmbed / lookup endpoints, no key injected).
+Role for each: `PROVIDER_<NAME>` with `UPLOAD`. Directory and NeonApp must be restarted (reload) before the role can be assigned.
+
+| Provider | Upstream domain | NeonApp route | BO route | iframe host(s) for `appDomainsFrame` | Role |
+|---|---|---|---|---|---|
+| vimeo | vimeo.com | `/neon/api/vimeo/*` | `/vimeo/*` | https://player.vimeo.com | `PROVIDER_VIMEO` (`UPLOAD`) |
+| tiktok | www.tiktok.com | `/neon/api/tiktok/*` | `/tiktok/*` | https://www.tiktok.com | `PROVIDER_TIKTOK` (`UPLOAD`) |
+| spotify | open.spotify.com | `/neon/api/spotify/*` | `/spotify/*` | https://open.spotify.com | `PROVIDER_SPOTIFY` (`UPLOAD`) |
+| soundcloud | soundcloud.com | `/neon/api/soundcloud/*` | `/soundcloud/*` | https://w.soundcloud.com | `PROVIDER_SOUNDCLOUD` (`UPLOAD`) |
+| applepodcasts | itunes.apple.com | `/neon/api/applepodcasts/*` | `/applepodcasts/*` | https://embed.podcasts.apple.com | `PROVIDER_APPLEPODCASTS` (`UPLOAD`) |
+
+Sandbox: routes and `appDomainsFrame` origins were added to the demorc `values.yaml` with
+`node scripts/provider-checks/add-sandbox-providers.mjs <values.yaml> scripts/provider-checks/fixtures/embed-batch-1.json`
+(idempotent, writes a `.bak`). Applying them to the cluster (`neon reload`, `neon applysetup`) is a separate step.
+
+## Caveats (shipped)
+
+- **TikTok**: the oEmbed endpoint returns no title. The Neon object title is generic: `TikTok video <videoId>`. The endpoint also answers 200 for non-existent video ids, so it does not validate the video.
+- **Apple Podcasts**: the iTunes lookup cannot resolve a single episode id. The info call is the show lookup `https://itunes.apple.com/lookup?id=<showId>` and the Neon title is generic: `Apple Podcasts episode <episodeId>`.
 
 ## Later
 
-- **tiktok info**: `https://www.tiktok.com/oembed?url=...` answers 200 with `version,type,width,height,html,provider_url,provider_name,embed_product_id,embed_type` and no `title`/`author_name`. It also answers 200 for non-existent video ids (e.g. `7000000000000000000`), so it neither provides a title nor validates the video. Plan unchanged; titleTemplate `${source.title}` will be empty for TikTok.
-- **applepodcasts info**: `lookup?id={episodeId}&entity=podcastEpisode` (also with `country=us`, with `media=podcast`, or without `entity`) returns `resultCount 0` for episode id 1000805845884, so `results.0.trackName` is NOT reachable from the episode-id lookup. The show lookup `lookup?id={showId}&entity=podcastEpisode&limit=1` works, but `results.0` is the show (`trackName` = show name, e.g. "The Daily") and `results.1` is the latest episode, not the one in the URL. A specific episode only appears in `lookup?id={showId}&entity=podcastEpisode&limit=200` when it is among the recent ~47 returned, and then must be selected by `trackId == episodeId`, which a `${source.results.0.trackName}` title template cannot do.
+Out of scope for batch 1; these URL forms must match no type:
+
+- Short / redirect links: vm.tiktok.com, spotify.link, on.soundcloud.com.
+- Vimeo unlisted videos (`/{id}/{hash}`).
+- SoundCloud sets (`/sets/`) and secret links.
+- Apple Podcasts show-only URLs (without `?i=`).
