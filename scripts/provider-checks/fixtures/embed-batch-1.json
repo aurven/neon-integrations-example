@@ -1,0 +1,65 @@
+{
+  "note": "Unchecked candidates: provider values and URLs come from the batch 1 design and have not been verified against live Neon yet. Run probe-endpoints.mjs to verify the endpoints.",
+  "providers": {
+    "vimeo": {
+      "domain": "vimeo.com",
+      "iframeHosts": ["player.vimeo.com"],
+      "infoUrl": "https://vimeo.com/api/oembed.json?url=https%3A%2F%2Fvimeo.com%2F{videoId}",
+      "titlePath": "title",
+      "iframeSrc": "https://player.vimeo.com/video/{videoId}"
+    },
+    "tiktok": {
+      "domain": "www.tiktok.com",
+      "iframeHosts": ["www.tiktok.com"],
+      "infoUrl": "https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40{user}%2Fvideo%2F{videoId}",
+      "titlePath": "title",
+      "iframeSrc": "https://www.tiktok.com/player/v1/{videoId}"
+    },
+    "spotify": {
+      "domain": "open.spotify.com",
+      "iframeHosts": ["open.spotify.com"],
+      "infoUrl": "https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2F{kind}%2F{spotifyId}",
+      "titlePath": "title",
+      "iframeSrc": "https://open.spotify.com/embed/{kind}/{spotifyId}"
+    },
+    "soundcloud": {
+      "domain": "soundcloud.com",
+      "iframeHosts": ["w.soundcloud.com"],
+      "infoUrl": "https://soundcloud.com/oembed?format=json&url=https%3A%2F%2Fsoundcloud.com%2F{user}%2F{slug}",
+      "titlePath": "title",
+      "iframeSrc": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2F{user}%2F{slug}"
+    },
+    "applepodcasts": {
+      "domain": "itunes.apple.com",
+      "iframeHosts": ["embed.podcasts.apple.com"],
+      "infoUrl": "https://itunes.apple.com/lookup?id={episodeId}&entity=podcastEpisode",
+      "titlePath": "results.0.trackName",
+      "iframeSrc": "https://embed.podcasts.apple.com/{cc}/podcast/{slug}/id{showId}?i={episodeId}"
+    }
+  },
+  "cases": [
+    { "url": "https://vimeo.com/76979871", "type": "vimeo", "groups": { "videoId": "76979871" }, "externalRef": "vimeo-76979871" },
+    { "url": "https://vimeo.com/76979871?share=copy", "type": "vimeo", "groups": { "videoId": "76979871" }, "externalRef": "vimeo-76979871" },
+    { "url": "https://player.vimeo.com/video/76979871", "type": "vimeo", "groups": { "videoId": "76979871" }, "externalRef": "vimeo-76979871" },
+    { "url": "https://vimeo.com/channels/staffpicks", "type": null },
+    { "url": "https://vimeo.com/76979871/abcdef1234", "type": null },
+
+    { "url": "https://www.tiktok.com/@scout2015/video/6718335390845095173", "type": "tiktok", "groups": { "user": "scout2015", "videoId": "6718335390845095173" }, "externalRef": "tiktok-6718335390845095173" },
+    { "url": "https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1", "type": "tiktok", "groups": { "user": "scout2015", "videoId": "6718335390845095173" }, "externalRef": "tiktok-6718335390845095173" },
+    { "url": "https://vm.tiktok.com/ZMabc123/", "type": null },
+
+    { "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "type": "spotify", "groups": { "kind": "track", "spotifyId": "4cOdK2wGLETKBW3PvgPWqT" }, "externalRef": "spotify-track-4cOdK2wGLETKBW3PvgPWqT" },
+    { "url": "https://open.spotify.com/intl-it/track/4cOdK2wGLETKBW3PvgPWqT?si=x", "type": "spotify", "groups": { "kind": "track", "spotifyId": "4cOdK2wGLETKBW3PvgPWqT" }, "externalRef": "spotify-track-4cOdK2wGLETKBW3PvgPWqT" },
+    { "url": "https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk", "type": "spotify", "groups": { "kind": "show", "spotifyId": "4rOoJ6Egrf8K2IrywzwOMk" }, "externalRef": "spotify-show-4rOoJ6Egrf8K2IrywzwOMk" },
+    { "url": "https://open.spotify.com/user/spotify", "type": null },
+
+    { "url": "https://soundcloud.com/forss/flickermood", "type": "soundcloud", "groups": { "user": "forss", "slug": "flickermood" }, "externalRef": "soundcloud-forss-flickermood" },
+    { "url": "https://soundcloud.com/forss/sets/soulhack", "type": null },
+    { "url": "https://soundcloud.com/discover", "type": null },
+
+    { "url": "https://podcasts.apple.com/us/podcast/jesse-eisenberg-is-riddled-with-jewish-guilt-he-wishes/id1200361736?i=1000805845884&uo=4", "type": "applepodcasts", "groups": { "cc": "us", "slug": "jesse-eisenberg-is-riddled-with-jewish-guilt-he-wishes", "showId": "1200361736", "episodeId": "1000805845884" }, "externalRef": "applepodcasts-1000805845884" },
+    { "url": "https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "type": null },
+
+    { "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "type": null }
+  ]
+}
