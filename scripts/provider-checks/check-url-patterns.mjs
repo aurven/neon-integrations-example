@@ -25,6 +25,7 @@ function readString(block, key) {
 }
 
 // Parse all urlSourceBehavior blocks, keyed by the type name of the following syncType.
+const unparseable = new Set();
 function parseTypes(src) {
   const types = {};
   const startRe = /urlSourceBehavior\s*=\s*\[/g;
@@ -36,7 +37,7 @@ function parseTypes(src) {
     const start = prior[prior.length - 1];
     const block = src.slice(start, m.index);
     const pm = block.match(/patterns\s*:\s*\[([\s\S]*?)\]\s*,\s*\n?\s*mimeTypes/);
-    if (!pm) continue; // not a URL proxy block for this syncType
+    if (!pm) { unparseable.add(m[1]); continue; } // block found but patterns not parseable
     const patterns = [...pm[1].matchAll(new RegExp(STR, 'g'))].map((x) => unescape(x[1]));
     types[m[1]] = { patterns };
     for (const k of ['externalReferenceTemplate', 'neonAppInforUrlTemplate', 'neonBoInforUrlTemplate', 'attributeTemplate', 'nameTemplate']) {
@@ -66,7 +67,7 @@ for (const [name, t] of Object.entries(types)) {
   }).filter(Boolean);
 }
 
-for (const name of selected) if (!types[name]) fail(`missing type ${name}`);
+for (const name of selected) if (!types[name]) fail(unparseable.has(name) ? `block found for ${name} but patterns not parseable` : `missing type ${name}`);
 
 const render = (tpl, vars) => tpl.replace(/\$\{([^}]+)\}/g, (_, k) => (k in vars ? vars[k] : `<${k}>`));
 
@@ -79,7 +80,6 @@ for (const c of fixtures.cases) {
       if (m) { matches.push({ name, groups: m.groups || {} }); break; }
     }
   }
-  const matchedNames = matches.map((m) => m.name);
   if (only) {
     // Only judge the selected type: it must match its own cases and nothing else's.
     const mine = matches.find((m) => m.name === only);
@@ -104,7 +104,6 @@ for (const c of fixtures.cases) {
     }
     checkGroups(c, batch[0]);
   }
-  void matchedNames;
 }
 
 function checkGroups(c, m) {
