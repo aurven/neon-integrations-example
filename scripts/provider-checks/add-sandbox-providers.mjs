@@ -4,8 +4,8 @@
 // `    providers:` line, and appends missing https://<host> origins to the `appDomainsFrame:` line.
 // A fixture provider may set providerName when the Neon provider differs from the type key
 // (flourishchart -> flourish). If a provider block already exists with a different `domain:`,
-// only that line is replaced (`updated <name> domain <old> -> <new>`). Idempotent. Writes <values.yaml>.bak before changing anything. Prints only names and hosts,
-// never file content (the values file contains secrets).
+// only that line is replaced (`updated <name> domain <old> -> <new>`). Idempotent.
+// Writes <values.yaml>.bak before changing anything. Prints only names and hosts, never file content (the values file contains secrets).
 // Assumes provider keys under `providers:` are indented 6 spaces (providers: at 4). Refuses to write
 // (exit 1) if the appDomainsFrame value starts with a quote or contains `#` (unsafe to append to).
 import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';

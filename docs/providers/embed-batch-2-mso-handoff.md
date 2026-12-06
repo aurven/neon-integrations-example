@@ -23,3 +23,4 @@ Notes:
 ## Later
 
 - **DocumentCloud**: `api.www.documentcloud.org` and `embed.documentcloud.org` return 403 "Access blocked" to scripted clients from this machine, including with a browser User-Agent. Re-test from the cluster or with an API token before building; its plan task (Task 6) is skipped for now.
+- DocumentCloud's fixture entry and cases were removed from `embed-batch-2.json`; re-add them from git history (commit 3b28ebd) when it returns.
