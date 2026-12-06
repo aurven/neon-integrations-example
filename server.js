@@ -179,6 +179,8 @@ fastify.get("/services", async function handler(request, reply) {
       { name: "Pexels API Proxy", endpoint: "ALL /panels/external-sources/api/*", description: "Proxy for Pexels API calls with authentication" },
       { name: "YouTube API Proxy", endpoint: "ALL /panels/external-sources/api/youtube/*", description: "Proxy for YouTube Data API calls with authentication" },
       { name: "DailyMotion API Proxy", endpoint: "ALL /panels/external-sources/api/dailymotion/*", description: "Proxy for DailyMotion API calls with authentication" },
+      { name: "Apple Podcasts Search Proxy", endpoint: "GET /panels/external-sources/api/applepodcasts/search", description: "Read-only iTunes podcast episode search for the External Sources panel (term, limit, country)" },
+      { name: "Bluesky Search Proxy", endpoint: "GET /panels/external-sources/api/bluesky/search", description: "Read-only Bluesky post search for the External Sources panel (q, limit, sort, cursor; session added server-side)" },
       { name: "Méthode Panel", endpoint: "GET /panels/methode", demoUrl: "/panels/methode", description: "Méthode object management panel with PDF preview, workflow status, and Swing integration" },
       { name: "Méthode API Proxy", endpoint: "ALL /panels/methode/api/*", description: "Proxy for Méthode Editorial API calls with authentication and object retrieval" },
       { name: "QuickChart Panel", endpoint: "GET /panels/quickchart", demoUrl: "/panels/quickchart", description: "QuickChart.io gallery panel for browsing and importing chart examples as PNG assets into Neon CMS" },
@@ -391,6 +393,20 @@ fastify.register(async function (fastify) {
     method: ['GET', 'POST', 'PUT', 'DELETE'],
     url: '/panels/external-sources/api/dailymotion/*',
     handler: panelHandlers.dailymotionApiProxyHandler
+  });
+});
+fastify.register(async function (fastify) {
+  fastify.route({
+    method: ['GET'],
+    url: '/panels/external-sources/api/applepodcasts/search',
+    handler: panelHandlers.applePodcastsSearchHandler
+  });
+});
+fastify.register(async function (fastify) {
+  fastify.route({
+    method: ['GET'],
+    url: '/panels/external-sources/api/bluesky/search',
+    handler: panelHandlers.blueskySearchHandler
   });
 });
 fastify.register(async function (fastify) {
