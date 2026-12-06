@@ -27,7 +27,7 @@ Sandboxes are managed by the `neon` CLI (Rancher Desktop + Helm). Current sandbo
 - **Asset URL patterns** editors will drop/paste, and which named group carries the **id** the API needs
 - **Info API**: upstream host + path that returns the asset JSON from that id (e.g. `GET https://api.transistor.fm/v1/episodes/{id}`), and the JSON paths for title, media URL, thumbnail, author, duration
 - **Auth**: header name the API expects (`x-api-key`, `Authorization`, …)
-- **Content type**: `ContentTypes.VIDEO` → `<video-component>`, `ContentTypes.AUDIO` → `<audio-component>`, etc.
+- **Content type**: `ContentTypes.VIDEO` → `<video-component>`, `ContentTypes.AUDIO` → `<audio-component>`, etc. The tag is `<value>-component` and must exist in the system DTD (`EidosMedia.dtd` block list). For embeds that are neither video nor audio (charts, documents, social posts) use `ContentTypes.WIDGET` → `<widget-component>`. **Never `ContentTypes.COMPONENT`**: it yields `<component-component>`, which the DTD does not define.
 
 Verify the API against its docs before writing templates (see the Transistor note in `src/helpers/transistor/client.js`).
 
