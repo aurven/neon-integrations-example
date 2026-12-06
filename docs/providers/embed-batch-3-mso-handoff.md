@@ -26,6 +26,7 @@ No provider needs a User-Agent override at the gateway.
 - **Threads**: both `threads.net` and `threads.com` URLs yield the same oEmbed when called with `www.threads.com`; planned info path correct.
 - **Bluesky**: `thread.post.author.did` is present. A handle (including a dotted bridged handle) works in the `at://` URI, so `${handle}` is fine. `displayName` present.
 - **Reddit**: `https://www.reddit.com/oembed?url=...` works with only the post id (subreddit in the URL is ignored and resolved to the real subreddit). Returns `title`, `author_name`, `height`. `embed.reddit.com/r/{sub}/comments/{postId}/?embed=true` returns 200.
+- **Titles shipped**: X `${source.author_name} on X`; Instagram `Instagram ${kind} ${shortcode}`; Facebook `Facebook ${kind} by ${page}`; Threads `Threads post by @${user}`; Bluesky `@${handle} on Bluesky` (ruling: handle always present, displayName may be empty; by-line keeps displayName); Reddit `${source.title}`. These supersede the suggested titles above.
 - Pattern, externalReference and attributeTemplate values from Tasks 2-7 are unchanged and all fixture cases are pinned in `fixtures/embed-batch-3.json`.
 
 ## Probe tooling note
@@ -73,4 +74,4 @@ The Search "Providers" filter needs the `providers` entry in `queryPreferences.j
 
 ## Later
 
-None.
+- X status links with /photo/N or /video/N suffix match no type (safe); possible pattern extension `(?:/(?:photo|video)/\d+)?`.
