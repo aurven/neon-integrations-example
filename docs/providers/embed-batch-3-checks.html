@@ -65,7 +65,7 @@ Objects land in the "Interactive Components" folder. Articles in the Contributio
       title: '"Threads post by @nasa" (generic: Threads oEmbed has no title)' },
     { name: 'bluesky', provider: 'bluesky', label: 'Bluesky', urls: ['https://bsky.app/profile/nasa.gov.web.brid.gy/post/3mv2gsxc3nkd2'],
       title: '"@nasa.gov.web.brid.gy on Bluesky"',
-      caveat: 'Known risk: if the component shows "No Bluesky post DID", Neon did not resolve the nested info path (thread.post.author.did) into attributes. Record Fail with that note. Single-URL fallback in check 2. This sample is the bridged NASA mirror account.' },
+      caveat: 'Known risk: if the component shows "No Bluesky post DID", Neon did not resolve the nested info path (thread.post.author.did) into attributes. Record Fail with that note. Single-URL fallback in check 2. Also check the Info panel by-line shows the account\'s display name (same nested-path risk). This sample is the bridged NASA mirror account.' },
     { name: 'reddit', provider: 'reddit', label: 'Reddit', urls: ['https://www.reddit.com/r/funny/comments/1abc23/my_restaurant_gets_boring_over_spring_break_gotta/', 'https://old.reddit.com/r/funny/comments/1abc23/'],
       title: 'the Reddit post title', extra: 'Theme (light/dark)',
       caveat: 'Reddit may rate-limit or block the lookup: a missing title or an empty component means the lookup was blocked (note it; cluster probe was OK on 2026-12-06). A removed post shows Reddit\'s own "unavailable" page: still a pass.' }
