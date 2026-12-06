@@ -50,7 +50,7 @@ Objects land in the "Interactive Components" folder. Articles in the Contributio
 (function () {
   var PROVIDERS = [
     { name: 'flourish', label: 'Flourish', urls: ['https://public.flourish.studio/visualisation/1810417/', 'https://flo.uri.sh/visualisation/1810417/embed'],
-      caveat: 'Known: Flourish oEmbed has no title, so the object title is expected to be "Flourish visualisation 1810417" (generic, not a failure). Flourish objects created before this batch should still render.' },
+      caveat: 'Known: Flourish oEmbed has no title, so the object title is expected to be "Flourish visualisation 1810417" (generic, not a failure). Optional extra step: open an article that already contained a Flourish chart before this batch; it still renders. Record the outcome in the note of check 1 (for example "legacy chart: renders").' },
     { name: 'datawrapper', label: 'Datawrapper', urls: ['https://datawrapper.dwcdn.net/t4fiQ/', 'https://datawrapper.dwcdn.net/t4fiQ/?utm_source=x'] },
     { name: 'infogram', label: 'Infogram', urls: ['https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo', 'https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo?live'] },
     { name: 'thinglink', label: 'ThingLink', urls: ['https://www.thinglink.com/scene/1362022105612288001', 'https://www.thinglink.com/scene/1362022105612288001?buttonSource=viewLimits'],
@@ -68,7 +68,7 @@ Objects land in the "Interactive Components" folder. Articles in the Contributio
     return [
       'Open any article in the Convergent workspace (it opens in the Story Editor), click inside the body text and paste the URL above. The ' + p.label + ' component appears with the chart/document visible (not blank, not an error box).',
       second,
-      'Open the component Settings: change Layout, set a caption (it appears under the component) and change Height (type a value such as 800 in the field; it accepts typing). The component updates after each change.',
+      'Open the component Settings: change Layout, set a caption (it appears under the component) and change Height (type a value such as 800 in the field; it accepts typing, then type 50: the component renders at the minimum height, 150 px). The component updates after each change.',
       title,
       'Use the search and set the filter to Providers. "' + p.label + '" (' + p.name + ') is listed as a provider.'
     ];
