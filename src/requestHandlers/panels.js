@@ -12,6 +12,9 @@ const neonEnv = require("../helpers/neon-env");
 const { generateArticlePDF } = require("../helpers/pdf-generator.js");
 const { applyMetadataChanges } = require("../helpers/metadata-xpath-utils.js");
 const { transistorProxyUrl } = require("../helpers/transistor/panel-proxy.js");
+const { applePodcastsSearchUrl } = require("../helpers/applepodcasts/panel-search.js");
+const { blueskySearchParams } = require("../helpers/bluesky/panel-search.js");
+const blueskyConnector = require("../connectors/bluesky-connector.js");
 
 function loadPrintConfig() {
   try {
@@ -202,6 +205,68 @@ async function transistorApiProxyHandler(request, reply) {
     const status = error.response?.status || 502;
     console.error(`[transistor-panel] GET ${endpoint} failed: HTTP ${status}`);
     return reply.status(status).send({ error: 'Transistor API error', status });
+  }
+}
+
+// Apple Podcasts (iTunes Search): read-only, no upstream auth.
+async function applePodcastsSearchHandler(request, reply) {
+  const auth = authenticate(request, reply);
+  if (!auth.authenticated) {
+    return reply.status(401).send({ error: "Unauthorized" });
+  }
+  const url = applePodcastsSearchUrl(request.query);
+  if (!url) {
+    return reply.status(403).send({ error: 'Apple Podcasts search not allowed' });
+  }
+  try {
+    const t0 = Date.now();
+    const response = await axios.get(url, { headers: { Accept: 'application/json' } });
+    console.log(`[applepodcasts-panel] search -> ${response.status} in ${Date.now() - t0}ms`);
+    return reply.send(response.data);
+  } catch (error) {
+    const status = error.response?.status || 502;
+    console.error(`[applepodcasts-panel] search failed: HTTP ${status}`);
+    return reply.status(status).send({ error: 'Apple Podcasts API error', status });
+  }
+}
+
+// Bluesky searchPosts: read-only; session token from the connector, never sent to the browser or logged.
+async function blueskySearchHandler(request, reply) {
+  const auth = authenticate(request, reply);
+  if (!auth.authenticated) {
+    return reply.status(401).send({ error: "Unauthorized" });
+  }
+  const missing = neonEnv.missingServiceFields('bluesky', ['handle', 'appPassword']);
+  if (missing.length > 0) {
+    return reply.status(503).send({ error: `Bluesky not configured (missing: ${missing.join(', ')})` });
+  }
+  const params = blueskySearchParams(request.query);
+  const upstream = 'https://bsky.social/xrpc/app.bsky.feed.searchPosts';
+  const t0 = Date.now();
+  try {
+    let response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const session = await blueskyConnector.getSession();
+      try {
+        response = await axios.get(upstream, {
+          params,
+          headers: { Authorization: `Bearer ${session.accessJwt}`, Accept: 'application/json' }
+        });
+        break;
+      } catch (error) {
+        if (error.response?.status === 401 && attempt === 0) {
+          blueskyConnector.clearSession();
+          continue;
+        }
+        throw error;
+      }
+    }
+    console.log(`[bluesky-panel] search -> ${response.status} in ${Date.now() - t0}ms`);
+    return reply.send(response.data);
+  } catch (error) {
+    const status = error.response?.status || 502;
+    console.error(`[bluesky-panel] search failed: HTTP ${status}`);
+    return reply.status(status).send({ error: 'Bluesky API error', status });
   }
 }
 
@@ -974,6 +1039,8 @@ module.exports = {
   articlePdfPanelHandler,
   podcastPanelHandler,
   transistorApiProxyHandler,
+  applePodcastsSearchHandler,
+  blueskySearchHandler,
   generateArticlePdfHandler,
   ga4AnalyticsPanelHandler,
   smartOctoPanelHandler,
