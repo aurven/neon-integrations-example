@@ -32,12 +32,45 @@ No provider needs a User-Agent override at the gateway.
 
 Meta hosts (Instagram, Threads, Facebook plugins) answer a plain GET with `X-Frame-Options: DENY` (Facebook: HTTP 400) unless the request carries the Sec-Fetch headers a browser sends for a framed navigation (`Sec-Fetch-Mode: navigate` is enough). A browser iframe sends them, so the real components are frameable (confirmed: with those headers there is no X-Frame-Options and no frame-ancestors restriction). `probe-endpoints.mjs` now sends them on the iframe probe via `node:https` (`fetch` forbids Sec-* headers). Batch 2 probe results are unchanged.
 
+## Providers shipped in batch 3
+
+Neon URL proxy types: x, instagram, facebook, threads, bluesky, reddit.
+Auth: none. Secret: none (public oEmbed / API endpoints, no key injected).
+Role for each: `PROVIDER_<NAME>` with `UPLOAD` for editors, plus `CONFIGURE` for the user running setup.
+
+| Provider | Upstream domain | NeonApp route | BO route | Static headers | iframe host(s) for `appDomainsFrame` | Role |
+|---|---|---|---|---|---|---|
+| x | publish.x.com | `/neon/api/x/*` | `/x/*` | none | https://platform.twitter.com | `PROVIDER_X` (`UPLOAD`, `CONFIGURE`) |
+| instagram | graph.facebook.com | `/neon/api/instagram/*` | `/instagram/*` | none | https://www.instagram.com | `PROVIDER_INSTAGRAM` (`UPLOAD`, `CONFIGURE`) |
+| facebook | graph.facebook.com | `/neon/api/facebook/*` | `/facebook/*` | none | https://www.facebook.com | `PROVIDER_FACEBOOK` (`UPLOAD`, `CONFIGURE`) |
+| threads | graph.threads.com | `/neon/api/threads/*` | `/threads/*` | none | https://www.threads.com | `PROVIDER_THREADS` (`UPLOAD`, `CONFIGURE`) |
+| bluesky | public.api.bsky.app | `/neon/api/bluesky/*` | `/bluesky/*` | none | https://embed.bsky.app | `PROVIDER_BLUESKY` (`UPLOAD`, `CONFIGURE`) |
+| reddit | www.reddit.com | `/neon/api/reddit/*` | `/reddit/*` | none | https://embed.reddit.com | `PROVIDER_REDDIT` (`UPLOAD`, `CONFIGURE`) |
+
+Instagram and Facebook are two Neon providers on the same upstream `graph.facebook.com` (distinct route prefixes). The sandbox gateway accepted this and all 12 routes (NeonApp + BO) are live.
+Provider name `x` is used; rename to `xpost` only if Neon rejects `x` at type creation.
+
+Sandbox: routes and `appDomainsFrame` origins were applied to the demorc `values-minimal.yaml` with
+`node scripts/provider-checks/add-sandbox-providers.mjs <values.yaml> scripts/provider-checks/fixtures/embed-batch-3.json`
+(idempotent, writes a `.bak`). Cluster probe from the neonapp pod (UA `Neon/1.0`, 2026-12-06): x, instagram, facebook, threads, bluesky and reddit info all return 200 JSON.
+
+## Restart order
+
+After the values change: `neon reload`, then restart Discovery, Contents, Directory, NeonApp (in that order), assign roles, then `neon applysetup`.
+The provider catalog lives in the discovery-env configmap; without the Discovery restart env-setup fails with "providerName not deployed".
+
+## Providers search facet
+
+The Search "Providers" filter needs the `providers` entry in `queryPreferences.json`; check it is present, otherwise the new providers are not listed.
+
 ## Risks
 
-- **Reddit** is the spec's highest risk: oEmbed answers from this machine without credentials, but Reddit rate-limits and blocks datacentre IPs; re-check from the cluster in Task 8 before relying on it. Reddit `.json` endpoints are blocked and are not used.
-- **Meta oEmbed (Instagram, Facebook, Threads)** works unauthenticated today; Meta may start requiring an app token. If the gateway sees an OAuth/token error JSON, the provider moves to Later (no personal tokens).
-- Unauthenticated Facebook/Instagram oEmbed was observed from a residential IP; verify from the cluster in Task 8.
+- **Meta oEmbed (Instagram, Facebook, Threads)** works unauthenticated today (also from the cluster); Meta may start requiring an app token. If the gateway sees an OAuth/token error JSON, the provider moves to Later (no personal tokens).
+- **Reddit** rate-limits and blocks datacentre IPs; the cluster probe returned 200 on 2026-12-06 but a block may be intermittent (a missing title is the symptom). Reddit `.json` endpoints are blocked and are not used.
+- **X** iframe endpoint `platform.twitter.com/embed/Tweet.html` is unofficial (not a documented API); it could change.
+- **Bluesky**: the iframe needs the DID from the nested `thread.post.author.did` attribute; if Neon does not resolve the nested path the component shows "No Bluesky post DID" (checked on the checks page).
+- Generic titles for Instagram, Facebook and Threads (oEmbed has no title/author), built from the URL groups.
 
 ## Later
 
-None from the spike.
+None.
