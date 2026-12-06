@@ -127,6 +127,9 @@ Create `editorial-config/contents/metadata/<name>.mt` by copying `dailymotion.mt
 `setup/example/workspace/commonBaseFolder/BaseFolderSetup.groovy`: add `new Type("url", "<name>")` to the `types` list of **both** the base folder and standing (Library) folder of the matching family:
 - video → `createVideoFolders` (next to `pexelsvideo`, `youtube`, `dailymotion`)
 - audio → `createAudioFolders` (next to `audio/audio`, `url/transistor`)
+- interactive (charts, documents, social) → `createInteractiveComponentsFolders` (base + `Interactive Components Library` standing folder)
+
+If a family has only a base folder, dropping a URL fails with `CONTENTS_WORKFOLDER_STANDING_KIND_MISMATCH` ("Cannot find standing object on workfolder /<Workspace>/") in the contents log.
 
 ## Step 6 — Insert rule
 
