@@ -19,7 +19,7 @@ Sample assets (real, public; found in LottieFiles/dotlottie-web docs and web gui
 
 - Info endpoint: the LottieFiles oEmbed (`domain embed.lottiefiles.com`), NOT the asset file: the asset is a zip for `.lottie` uploads and exists only for one extension, so `nm` is unusable generically.
 - titlePath `provider_name` -> Neon title must be generic: `Lottie animation ${file}` (no `${source.nm}`).
-- Embed iframe `https://lottie.host/embed/{uuid}/{file}.{ext}`; no loop/autoplay settings in the component (optional `fit` only).
+- Embed iframe `https://lottie.host/embed/{uuid}/{file}.{ext}`; no loop/autoplay/fit settings (the iframe uses the player default; a `?fit=` on a pasted URL is matched but ignored). Later: optional Fit setting.
 - iframe host `lottie.host`; no auth, no UA override.
 
 ## Providers shipped in batch 4

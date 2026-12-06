@@ -33,7 +33,6 @@
     <li>Give the admin user UPLOAD and CONFIGURE on PROVIDER_LOTTIEFILES.</li>
     <li>Then the controller runs <code>neon applysetup</code> and checks the env-setup job completed: <code>kubectl -n demorc get jobs | grep env-setup</code> shows Complete.</li>
     <li>Hard-reload the NeonApp browser tab.</li>
-    <li>Delete any old broken LottieFiles test blocks from your test articles (and the old objects in the Interactive Components folder, if any), so the checks start clean.</li>
   </ol>
 </div>
 <p class="muted">For each provider, work through the 5 checks (LottieFiles has two rows: a <code>.json</code> asset and a <code>.lottie</code> asset, because each upload exists in one form only) in Neon (Convergent workspace), mark Pass / Fail / Note, then press <b>Copy results</b> and paste the text back in the chat.
