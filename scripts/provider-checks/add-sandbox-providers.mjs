@@ -45,6 +45,7 @@ for (let i = provIdx + 1; i < lines.length; i++) {
 const SECRET_HEADER = /authorization|token|secret|key|cookie/i;
 for (const [key, p] of Object.entries(fixtures.providers)) {
   for (const [h, v] of Object.entries(p.headers || {})) {
+    if (!/^[A-Za-z0-9-]+$/.test(h)) { console.error(`FAIL provider ${key}: invalid header name "${h}" (allowed: letters, digits, hyphen)`); process.exit(1); }
     if (SECRET_HEADER.test(h)) { console.error(`FAIL provider ${key}: header "${h}" looks like a secret; static fixture headers must be non-secret`); process.exit(1); }
     if (/[\r\n"]/.test(String(v))) { console.error(`FAIL provider ${key}: header "${h}" value has quotes or newlines`); process.exit(1); }
   }

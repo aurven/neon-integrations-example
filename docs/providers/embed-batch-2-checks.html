@@ -53,7 +53,7 @@ Objects land in the "Interactive Components" folder. Articles in the Contributio
       caveat: 'Known: Flourish oEmbed has no title, so the object title is expected to be "Flourish visualisation 1810417" (generic, not a failure). Flourish objects created before this batch should still render.' },
     { name: 'datawrapper', label: 'Datawrapper', urls: ['https://datawrapper.dwcdn.net/t4fiQ/', 'https://datawrapper.dwcdn.net/t4fiQ/?utm_source=x'] },
     { name: 'infogram', label: 'Infogram', urls: ['https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo', 'https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo?live'] },
-    { name: 'thinglink', label: 'ThingLink', urls: ['https://www.thinglink.com/scene/1362022105612288001'],
+    { name: 'thinglink', label: 'ThingLink', urls: ['https://www.thinglink.com/scene/1362022105612288001', 'https://www.thinglink.com/scene/1362022105612288001?buttonSource=viewLimits'],
       caveat: 'Known: ThingLink oEmbed has no title, so the object title is expected to be "ThingLink Scene 1362022105612288001" (generic, not a failure).' },
     { name: 'scribd', label: 'Scribd', urls: ['https://www.scribd.com/document/453740571/Que-es-Scribd', 'https://www.scribd.com/doc/453740571'],
       caveat: 'Scribd oEmbed returns HTML to browser User-Agents; the route sends User-Agent Neon/1.0. A missing or garbled title in check 4 means that header is not applied.' },
@@ -61,7 +61,9 @@ Objects land in the "Interactive Components" folder. Articles in the Contributio
   ];
   var LIB = 'Interactive Components';
   function checks(p) {
-    var second = 'Paste the second URL form (' + p.urls[1] + ') in the body of the same article, or in another article. The same object is reused: no new object appears in the ' + LIB + ' folder.';
+    var second = p.urls.length > 1
+      ? 'Paste the second URL form (' + p.urls[1] + ') in the body of the same article, or in another article. The same object is reused: no new object appears in the ' + LIB + ' folder.'
+      : 'Paste the same URL again into another article. The same object is reused: no new object appears in the ' + LIB + ' folder.';
     var title = 'In the Neon navigation, open the "' + LIB + '" folder. The ' + p.label + ' object is listed with a readable title' + (p.caveat ? ' (see the note above for the expected title)' : '') + '.';
     return [
       'Open any article in the Convergent workspace (it opens in the Story Editor), click inside the body text and paste the URL above. The ' + p.label + ' component appears with the chart/document visible (not blank, not an error box).',
