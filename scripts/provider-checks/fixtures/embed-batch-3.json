@@ -48,17 +48,21 @@
     { "url": "https://x.com/NASA/status/1896614250543522043", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
     { "url": "https://twitter.com/NASA/status/1896614250543522043?s=20", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
     { "url": "https://mobile.twitter.com/NASA/status/1896614250543522043", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
+    { "url": "https://x.com/NASA/status/1896614250543522043?s=20&t=abc", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
     { "url": "https://x.com/NASA", "type": null },
+    { "url": "https://x.com/i/web/status/1896614250543522043", "type": null },
     { "url": "https://t.co/abc", "type": null },
 
     { "url": "https://www.instagram.com/p/ChDathNIIdh/", "type": "instagram", "groups": { "kind": "p", "shortcode": "ChDathNIIdh" }, "externalRef": "instagram-ChDathNIIdh" },
     { "url": "https://www.instagram.com/reel/ChDathNIIdh/?igsh=x", "type": "instagram", "groups": { "kind": "reel", "shortcode": "ChDathNIIdh" }, "externalRef": "instagram-ChDathNIIdh" },
     { "url": "https://www.instagram.com/nasa/", "type": null },
+    { "url": "https://instagr.am/p/ChDathNIIdh/", "type": null },
 
     { "url": "https://www.facebook.com/NASA/posts/pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl", "type": "facebook", "groups": { "page": "NASA", "kind": "post", "postId": "pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl" }, "externalRef": "facebook-pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl" },
     { "url": "https://www.facebook.com/NASA/videos/1778846712474114/", "type": "facebook", "groups": { "page": "NASA", "kind": "video", "postId": "1778846712474114" }, "externalRef": "facebook-1778846712474114" },
     { "url": "https://www.facebook.com/permalink.php?story_fbid=1&id=2", "type": null },
     { "url": "https://fb.watch/abc/", "type": null },
+    { "url": "https://www.facebook.com/share/p/1AbCdEf/", "type": null },
 
     { "url": "https://www.threads.net/@nasa/post/Dfc_lfaAgnE", "type": "threads", "groups": { "user": "nasa", "shortcode": "Dfc_lfaAgnE" }, "externalRef": "threads-Dfc_lfaAgnE" },
     { "url": "https://www.threads.com/@nasa/post/Dfc_lfaAgnE?xmt=x", "type": "threads", "groups": { "user": "nasa", "shortcode": "Dfc_lfaAgnE" }, "externalRef": "threads-Dfc_lfaAgnE" },
@@ -70,6 +74,7 @@
     { "url": "https://www.reddit.com/r/funny/comments/1abc23/my_restaurant_gets_boring_over_spring_break_gotta/", "type": "reddit", "groups": { "sub": "funny", "postId": "1abc23" }, "externalRef": "reddit-1abc23" },
     { "url": "https://old.reddit.com/r/funny/comments/1abc23/", "type": "reddit", "groups": { "sub": "funny", "postId": "1abc23" }, "externalRef": "reddit-1abc23" },
     { "url": "https://www.reddit.com/r/funny/", "type": null },
-    { "url": "https://redd.it/1abc23", "type": null }
+    { "url": "https://redd.it/1abc23", "type": null },
+    { "url": "https://www.reddit.com/r/funny/comments/1abc23/my_restaurant_gets_boring/k1x2y3z/", "type": null }
   ]
 }
