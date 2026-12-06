@@ -1,0 +1,68 @@
+{
+  "note": "Unchecked candidates for batch 4 (LottieFiles): sample assets are real public animations found in LottieFiles/dotlottie-web docs and a Webflow/dev guide 2026-12-06 (json: 4c2a69ec.../sl7OhHvAbk and 9041c886.../P6TBmQ9nvi; lottie: 4db68bbd.../IGmMCqhzpt and 1dc6ac7b.../zt7myBgb8M), unchecked against live Neon. A lottie.host upload exists as EITHER .json OR .lottie (the other extension answers 403), so the asset file cannot serve as info for both. Info comes from the LottieFiles oEmbed (embed.lottiefiles.com/oembed, works for both extensions, no auth) which returns provider_name only, so titlePath is provider_name and the Neon title must be generic. The embed page hardcodes loop=true/autoplay (prefers-reduced-motion) and ignores loop/autoplay query params; only fit is honoured.",
+  "providers": {
+    "lottiefiles": {
+      "domain": "embed.lottiefiles.com",
+      "iframeHosts": [
+        "lottie.host"
+      ],
+      "infoUrl": "https://embed.lottiefiles.com/oembed?url=https%3A%2F%2Flottie.host%2Fembed%2F{uuid}%2F{file}.{ext}",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://lottie.host/embed/{uuid}/{file}.{ext}"
+    }
+  },
+  "cases": [
+    {
+      "url": "https://lottie.host/4c2a69ec-47c3-49ae-b296-8a4770ce5cf5/sl7OhHvAbk.json",
+      "type": "lottiefiles",
+      "groups": {
+        "uuid": "4c2a69ec-47c3-49ae-b296-8a4770ce5cf5",
+        "file": "sl7OhHvAbk",
+        "ext": "json"
+      },
+      "externalRef": "lottiefiles-4c2a69ec-47c3-49ae-b296-8a4770ce5cf5"
+    },
+    {
+      "url": "https://lottie.host/1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91/zt7myBgb8M.lottie",
+      "type": "lottiefiles",
+      "groups": {
+        "uuid": "1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91",
+        "file": "zt7myBgb8M",
+        "ext": "lottie"
+      },
+      "externalRef": "lottiefiles-1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91"
+    },
+    {
+      "url": "https://lottie.host/embed/1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91/zt7myBgb8M.lottie",
+      "type": "lottiefiles",
+      "groups": {
+        "uuid": "1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91",
+        "file": "zt7myBgb8M",
+        "ext": "lottie"
+      },
+      "externalRef": "lottiefiles-1dc6ac7b-3d91-4808-8d5c-45a7c69a7f91"
+    },
+    {
+      "url": "https://lottie.host/embed/4c2a69ec-47c3-49ae-b296-8a4770ce5cf5/sl7OhHvAbk.json?fit=cover",
+      "type": "lottiefiles",
+      "groups": {
+        "uuid": "4c2a69ec-47c3-49ae-b296-8a4770ce5cf5",
+        "file": "sl7OhHvAbk",
+        "ext": "json"
+      },
+      "externalRef": "lottiefiles-4c2a69ec-47c3-49ae-b296-8a4770ce5cf5"
+    },
+    {
+      "url": "https://lottiefiles.com/free-animation/sun-sl7OhHvAbk",
+      "type": null
+    },
+    {
+      "url": "https://app.lottiefiles.com/animation/4c2a69ec-47c3-49ae-b296-8a4770ce5cf5",
+      "type": null
+    },
+    {
+      "url": "https://lottie.host/43f43646-b018-4d72-a96b-02a929cd9727/gARxdIetbE.png",
+      "type": null
+    }
+  ]
+}
