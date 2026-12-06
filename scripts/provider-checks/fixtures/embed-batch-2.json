@@ -30,13 +30,6 @@
       "titlePath": "provider_name",
       "iframeSrc": "https://www.thinglink.com/view/scene/{sceneId}"
     },
-    "documentcloud": {
-      "domain": "api.www.documentcloud.org",
-      "iframeHosts": ["embed.documentcloud.org"],
-      "infoUrl": "https://api.www.documentcloud.org/api/documents/{docId}/",
-      "titlePath": "title",
-      "iframeSrc": "https://embed.documentcloud.org/documents/{docId}-{slug}/?embed=1&responsive=1"
-    },
     "scribd": {
       "domain": "www.scribd.com",
       "probeUserAgent": "NeonGateway/1.0",
@@ -60,6 +53,7 @@
     { "url": "https://public.flourish.studio/story/184765/", "type": "flourishchart", "groups": { "kind": "story", "id": "184765" }, "externalRef": "flourish-story-184765" },
 
     { "url": "https://datawrapper.dwcdn.net/t4fiQ/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
+    { "url": "https://datawrapper.dwcdn.net/t4fiQ/?utm_source=x", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
     { "url": "https://datawrapper.dwcdn.net/t4fiQ/3/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
     { "url": "https://www.datawrapper.de/_/t4fiQ/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
     { "url": "https://www.datawrapper.de/charts", "type": null },
@@ -72,9 +66,6 @@
     { "url": "https://www.thinglink.com/scene/1362022105612288001", "type": "thinglink", "groups": { "sceneId": "1362022105612288001" }, "externalRef": "thinglink-1362022105612288001" },
     { "url": "https://www.thinglink.com/edu", "type": null },
 
-    { "url": "https://www.documentcloud.org/documents/1507315-epstein-flight-manifests", "type": "documentcloud", "groups": { "docId": "1507315", "slug": "epstein-flight-manifests" }, "externalRef": "documentcloud-1507315" },
-    { "url": "https://www.documentcloud.org/documents/1507315-epstein-flight-manifests/", "type": "documentcloud", "groups": { "docId": "1507315", "slug": "epstein-flight-manifests" }, "externalRef": "documentcloud-1507315" },
-    { "url": "https://www.documentcloud.org/app", "type": null },
 
     { "url": "https://www.scribd.com/document/453740571/Que-es-Scribd", "type": "scribd", "groups": { "docId": "453740571" }, "externalRef": "scribd-453740571" },
     { "url": "https://www.scribd.com/doc/453740571", "type": "scribd", "groups": { "docId": "453740571" }, "externalRef": "scribd-453740571" },
