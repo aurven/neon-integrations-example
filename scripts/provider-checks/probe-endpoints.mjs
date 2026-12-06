@@ -35,7 +35,9 @@ const getFramed = (url, hops = 5) => new Promise((resolve, reject) => {
     r.resume();
     if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
       if (hops <= 0) return reject(new Error('too many redirects'));
-      return getFramed(new URL(r.headers.location, url).href, hops - 1).then(resolve, reject);
+      let next;
+      try { next = new URL(r.headers.location, url).href; } catch (e) { return reject(e); }
+      return getFramed(next, hops - 1).then(resolve, reject);
     }
     resolve({ status: r.statusCode, headers: { get: (k) => { const v = r.headers[k.toLowerCase()]; return Array.isArray(v) ? v.join(', ') : v ?? null; } } });
   });
