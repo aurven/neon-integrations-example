@@ -17,7 +17,7 @@ Run: `node scripts/provider-checks/probe-endpoints.mjs scripts/provider-checks/f
 
 Notes:
 - ThingLink oEmbed (`/api/oembed`) returns an iframe at `/card/{id}`; the planned `/view/scene/{id}` also loads (200).
-- Scribd: the probe sets `probeUserAgent` for scribd. The gateway sends its own non-browser User-Agent, so no change is expected; verify in the sandbox.
+- Scribd: the probe sets `probeUserAgent` for scribd. Measured upstream: Scribd returns JSON only for non-Mozilla UAs (Java/21, Apache-HttpClient, Neon/1.0) and an HTML shell for any Mozilla UA, so the route sets a static `User-Agent: Neon/1.0` header (see below).
 - Issuu: oEmbed answers 404 for some documents (a removed one); use a live doc.
 
 ## Later
@@ -40,11 +40,11 @@ Role for each: `PROVIDER_<NAME>` with `UPLOAD` for editors, plus `CONFIGURE` for
 | scribd | www.scribd.com | `/neon/api/scribd/*` | `/scribd/*` | `User-Agent: Neon/1.0` | https://www.scribd.com | `PROVIDER_SCRIBD` (`UPLOAD`, `CONFIGURE`) |
 | issuu | issuu.com | `/neon/api/issuu/*` | `/issuu/*` | none | https://e.issuu.com | `PROVIDER_ISSUU` (`UPLOAD`, `CONFIGURE`) |
 
-Static header: Scribd's oEmbed returns an HTML shell to browser User-Agents, so the route sets `headers.set.User-Agent: "Neon/1.0"` (non-secret) next to `X-Neon-Provider`. Issuu needs the opposite (a browser-like UA), so do not add a User-Agent override there.
+Static header: Scribd's oEmbed returns an HTML shell to browser User-Agents, so the route sets `headers.set.User-Agent: "Neon/1.0"` (non-secret) next to `X-Neon-Provider`. Issuu's oEmbed rejects curl's default UA but returns JSON for Java/21, Apache-HttpClient, Neon/1.0-style and browser UAs, so no override is needed there.
 
 Flourish: the existing provider's `domain` changes from `flo.uri.sh` to `app.flourish.studio` (oEmbed lives there); `flo.uri.sh` stays in `appDomainsFrame` because the embed iframe is served from it. Objects created before this batch should still render.
 
-Sandbox: routes, the Flourish domain change and `appDomainsFrame` origins were applied to the demorc `values-minimal.yaml` with
+Sandbox: routes, the Flourish domain change and `appDomainsFrame` origins were applied to the demorc `values-minimal.yaml` (the scribd `User-Agent: Neon/1.0` header was added by the controller, equivalent to the fixture `headers` field) with
 `node scripts/provider-checks/add-sandbox-providers.mjs <values.yaml> scripts/provider-checks/fixtures/embed-batch-2.json`
 (idempotent, writes a `.bak`; a fixture `headers` field adds static headers only to newly created blocks).
 

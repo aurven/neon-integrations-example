@@ -65,6 +65,7 @@
     { "url": "https://infogram.com/pricing", "type": null },
 
     { "url": "https://www.thinglink.com/scene/1362022105612288001", "type": "thinglink", "groups": { "sceneId": "1362022105612288001" }, "externalRef": "thinglink-1362022105612288001" },
+    { "url": "https://www.thinglink.com/scene/1362022105612288001?buttonSource=viewLimits", "type": "thinglink", "groups": { "sceneId": "1362022105612288001" }, "externalRef": "thinglink-1362022105612288001" },
     { "url": "https://www.thinglink.com/edu", "type": null },
 
 
