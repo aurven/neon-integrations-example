@@ -12,12 +12,13 @@ const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
 const fill = (tpl, groups) => tpl.replace(/\{(\w+)\}/g, (_, k) => groups[k] ?? `{${k}}`);
-const get = (url) => fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': UA, Accept: '*/*' } });
+// Some providers (Scribd) serve an SPA shell to browser UAs on the API path; a provider may set probeUserAgent.
+const get = (url, ua = UA) => fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': ua, Accept: '*/*' } });
 const dig = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[/^\d+$/.test(k) ? Number(k) : k]), obj);
 
 async function probeInfo(p, groups) {
   const url = fill(p.infoUrl, groups);
-  const res = await get(url);
+  const res = await get(url, p.probeUserAgent);
   if (res.status !== 200) return `HTTP ${res.status} ${url}`;
   let json;
   try { json = await res.json(); } catch { return `body is not JSON ${url}`; }

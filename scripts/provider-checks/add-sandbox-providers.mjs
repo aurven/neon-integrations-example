@@ -2,7 +2,9 @@
 // Usage: add-sandbox-providers.mjs <values.yaml> <fixtures.json> [--dry-run]
 // Adds missing Neon URL proxy providers (shape of the dailymotion block) right after the
 // `    providers:` line, and appends missing https://<host> origins to the `appDomainsFrame:` line.
-// Idempotent. Writes <values.yaml>.bak before changing anything. Prints only names and hosts,
+// A fixture provider may set providerName when the Neon provider differs from the type key
+// (flourishchart -> flourish). If a provider block already exists with a different `domain:`,
+// only that line is replaced (`updated <name> domain <old> -> <new>`). Idempotent. Writes <values.yaml>.bak before changing anything. Prints only names and hosts,
 // never file content (the values file contains secrets).
 // Assumes provider keys under `providers:` are indented 6 spaces (providers: at 4). Refuses to write
 // (exit 1) if the appDomainsFrame value starts with a quote or contains `#` (unsafe to append to).
@@ -27,13 +29,14 @@ if (frameIdx < 0) { console.error('FAIL no single-line "appDomainsFrame:" found'
 
 // Existing provider keys: 6-space-indented keys directly under providers:.
 const existing = new Set();
+const blockStart = {}; // provider name -> line index of its key line
 for (let i = provIdx + 1; i < lines.length; i++) {
   const l = lines[i];
   if (l.trim() === '') continue;
   const indent = l.match(/^ */)[0].length;
   if (indent <= 4) break;
   const m = l.match(/^ {6}([A-Za-z0-9_-]+):\s*$/);
-  if (m) existing.add(m[1]);
+  if (m) { existing.add(m[1]); blockStart[m[1]] = i; }
 }
 
 const block = (name, p) => [
@@ -61,8 +64,21 @@ const block = (name, p) => [
 
 const addedProviders = [];
 const newLines = [];
-for (const [name, p] of Object.entries(fixtures.providers)) {
-  if (existing.has(name)) continue;
+const domainUpdates = [];
+for (const [key, p] of Object.entries(fixtures.providers)) {
+  const name = p.providerName || key;
+  if (existing.has(name)) {
+    for (let i = blockStart[name] + 1; i < lines.length; i++) {
+      const l = lines[i];
+      if (/^ {6}[A-Za-z0-9_-]+:\s*$/.test(l) || (l.trim() !== '' && l.match(/^ */)[0].length <= 6)) break;
+      const dm = l.match(/^( {8}domain:\s*)(\S+)\s*$/);
+      if (dm) {
+        if (dm[2] !== p.domain) domainUpdates.push({ name, i, old: dm[2], prefix: dm[1], next: p.domain });
+        break;
+      }
+    }
+    continue;
+  }
   addedProviders.push(name);
   newLines.push(...block(name, p));
 }
@@ -87,15 +103,17 @@ for (const p of Object.values(fixtures.providers)) {
 }
 
 console.log(`${dryRun ? '[dry-run] ' : ''}providers to add: ${addedProviders.length ? addedProviders.join(', ') : 'none'}`);
+for (const u of domainUpdates) console.log(`${dryRun ? '[dry-run] ' : ''}updated ${u.name} domain ${u.old} -> ${u.next}`);
 console.log(`${dryRun ? '[dry-run] ' : ''}iframe hosts to add: ${addedHosts.length ? addedHosts.join(', ') : 'none'}`);
 
-if (dryRun || (!addedProviders.length && !addedHosts.length)) {
+if (dryRun || (!addedProviders.length && !addedHosts.length && !domainUpdates.length)) {
   if (!dryRun) console.log('nothing to add');
   process.exit(0);
 }
 
 copyFileSync(valuesPath, valuesPath + '.bak');
 lines[frameIdx] = frameNew;
+for (const u of domainUpdates) lines[u.i] = u.prefix + u.next;
 lines.splice(provIdx + 1, 0, ...newLines);
 writeFileSync(valuesPath, lines.join('\n'));
 console.log(`written (backup: ${valuesPath}.bak)`);

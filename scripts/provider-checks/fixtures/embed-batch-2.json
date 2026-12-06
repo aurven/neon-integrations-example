@@ -1,0 +1,91 @@
+{
+  "note": "Unchecked candidates for batch 2: values come from the batch 2 plan; sample URLs are real public items found by web search / vendor galleries 2026-12-06 and are unchecked against live Neon. Run probe-endpoints.mjs to verify endpoints.",
+  "providers": {
+    "flourishchart": {
+      "providerName": "flourish",
+      "domain": "app.flourish.studio",
+      "iframeHosts": ["flo.uri.sh"],
+      "infoUrl": "https://app.flourish.studio/api/v1/oembed?url=https%3A%2F%2Fpublic.flourish.studio%2F{kind}%2F{id}%2F",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://flo.uri.sh/{kind}/{id}/embed"
+    },
+    "datawrapper": {
+      "domain": "api.datawrapper.de",
+      "iframeHosts": ["datawrapper.dwcdn.net"],
+      "infoUrl": "https://api.datawrapper.de/v3/oembed?url=https%3A%2F%2Fdatawrapper.dwcdn.net%2F{chartId}%2F",
+      "titlePath": "title",
+      "iframeSrc": "https://datawrapper.dwcdn.net/{chartId}/"
+    },
+    "infogram": {
+      "domain": "infogram.com",
+      "iframeHosts": ["e.infogram.com"],
+      "infoUrl": "https://infogram.com/oembed?url=https%3A%2F%2Finfogram.com%2F{slug}",
+      "titlePath": "title",
+      "iframeSrc": "https://e.infogram.com/{slug}?src=embed"
+    },
+    "thinglink": {
+      "domain": "www.thinglink.com",
+      "iframeHosts": ["www.thinglink.com"],
+      "infoUrl": "https://www.thinglink.com/api/oembed?url=https%3A%2F%2Fwww.thinglink.com%2Fscene%2F{sceneId}",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://www.thinglink.com/view/scene/{sceneId}"
+    },
+    "documentcloud": {
+      "domain": "api.www.documentcloud.org",
+      "iframeHosts": ["embed.documentcloud.org"],
+      "infoUrl": "https://api.www.documentcloud.org/api/documents/{docId}/",
+      "titlePath": "title",
+      "iframeSrc": "https://embed.documentcloud.org/documents/{docId}-{slug}/?embed=1&responsive=1"
+    },
+    "scribd": {
+      "domain": "www.scribd.com",
+      "probeUserAgent": "NeonGateway/1.0",
+      "iframeHosts": ["www.scribd.com"],
+      "infoUrl": "https://www.scribd.com/services/oembed?format=json&url=https%3A%2F%2Fwww.scribd.com%2Fdocument%2F{docId}",
+      "titlePath": "title",
+      "iframeSrc": "https://www.scribd.com/embeds/{docId}/content?start_page=1&view_mode=scroll"
+    },
+    "issuu": {
+      "domain": "issuu.com",
+      "iframeHosts": ["e.issuu.com"],
+      "infoUrl": "https://issuu.com/oembed?url=https%3A%2F%2Fissuu.com%2F{user}%2Fdocs%2F{doc}",
+      "titlePath": "title",
+      "iframeSrc": "https://e.issuu.com/embed.html?u={user}&d={doc}"
+    }
+  },
+  "cases": [
+    { "url": "https://public.flourish.studio/visualisation/1810417/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
+    { "url": "https://flo.uri.sh/visualisation/1810417/embed", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
+    { "url": "https://flourish.studio/visualisation/1810417/", "type": "flourishchart", "groups": { "kind": "visualisation", "id": "1810417" }, "externalRef": "flourish-visualisation-1810417" },
+    { "url": "https://public.flourish.studio/story/184765/", "type": "flourishchart", "groups": { "kind": "story", "id": "184765" }, "externalRef": "flourish-story-184765" },
+
+    { "url": "https://datawrapper.dwcdn.net/t4fiQ/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
+    { "url": "https://datawrapper.dwcdn.net/t4fiQ/3/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
+    { "url": "https://www.datawrapper.de/_/t4fiQ/", "type": "datawrapper", "groups": { "chartId": "t4fiQ" }, "externalRef": "datawrapper-t4fiQ" },
+    { "url": "https://www.datawrapper.de/charts", "type": null },
+
+    { "url": "https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo", "type": "infogram", "groups": { "slug": "10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo" }, "externalRef": "infogram-10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo" },
+    { "url": "https://infogram.com/10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo?live", "type": "infogram", "groups": { "slug": "10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo" }, "externalRef": "infogram-10-years-after-the-deepwater-horizon-oil-spill-infographic-1hxr4zq9xloo4yo" },
+    { "url": "https://infogram.com/app", "type": null },
+    { "url": "https://infogram.com/pricing", "type": null },
+
+    { "url": "https://www.thinglink.com/scene/1362022105612288001", "type": "thinglink", "groups": { "sceneId": "1362022105612288001" }, "externalRef": "thinglink-1362022105612288001" },
+    { "url": "https://www.thinglink.com/edu", "type": null },
+
+    { "url": "https://www.documentcloud.org/documents/1507315-epstein-flight-manifests", "type": "documentcloud", "groups": { "docId": "1507315", "slug": "epstein-flight-manifests" }, "externalRef": "documentcloud-1507315" },
+    { "url": "https://www.documentcloud.org/documents/1507315-epstein-flight-manifests/", "type": "documentcloud", "groups": { "docId": "1507315", "slug": "epstein-flight-manifests" }, "externalRef": "documentcloud-1507315" },
+    { "url": "https://www.documentcloud.org/app", "type": null },
+
+    { "url": "https://www.scribd.com/document/453740571/Que-es-Scribd", "type": "scribd", "groups": { "docId": "453740571" }, "externalRef": "scribd-453740571" },
+    { "url": "https://www.scribd.com/doc/453740571", "type": "scribd", "groups": { "docId": "453740571" }, "externalRef": "scribd-453740571" },
+    { "url": "https://www.scribd.com/document/453740571", "type": "scribd", "groups": { "docId": "453740571" }, "externalRef": "scribd-453740571" },
+    { "url": "https://www.scribd.com/search?query=x", "type": null },
+
+    { "url": "https://issuu.com/timglobal-europe/docs/mediakit_2025_web", "type": "issuu", "groups": { "user": "timglobal-europe", "doc": "mediakit_2025_web" }, "externalRef": "issuu-timglobal-europe-mediakit_2025_web" },
+    { "url": "https://issuu.com/timglobal-europe/docs/mediakit_2025_web?fr=x", "type": "issuu", "groups": { "user": "timglobal-europe", "doc": "mediakit_2025_web" }, "externalRef": "issuu-timglobal-europe-mediakit_2025_web" },
+    { "url": "https://issuu.com/explore", "type": null },
+    { "url": "https://issuu.com/timglobal-europe", "type": null },
+
+    { "url": "https://vimeo.com/76979871", "type": null }
+  ]
+}
