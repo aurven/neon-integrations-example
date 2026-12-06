@@ -32,8 +32,8 @@
     "applepodcasts": {
       "domain": "itunes.apple.com",
       "iframeHosts": ["embed.podcasts.apple.com"],
-      "infoUrl": "https://itunes.apple.com/lookup?id={episodeId}&entity=podcastEpisode",
-      "titlePath": "results.0.trackName",
+      "infoUrl": "https://itunes.apple.com/lookup?id={showId}",
+      "titlePath": "results.0.collectionName",
       "iframeSrc": "https://embed.podcasts.apple.com/{cc}/podcast/{slug}/id{showId}?i={episodeId}"
     }
   },

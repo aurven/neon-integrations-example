@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embed providers batch 1 - PM checks</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1b1b1b; --muted:#666; --card:#fff; --line:#ddd; --pass:#1a7f37; --fail:#c62828; --note:#b26a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161616; --fg:#eee; --muted:#aaa; --card:#222; --line:#444; --pass:#4caf50; --fail:#ef5350; --note:#ffb74d; } }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif; margin:0; padding:16px; max-width:960px; margin-inline:auto; }
+  h1 { font-size:22px; } h2 { font-size:18px; margin:0 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin:16px 0; }
+  .url { display:flex; gap:8px; align-items:center; margin:4px 0; flex-wrap:wrap; }
+  .url code { word-break:break-all; flex:1 1 300px; }
+  button { cursor:pointer; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  button.primary { background:#2457d6; color:#fff; border-color:#2457d6; padding:8px 16px; }
+  .check { border-top:1px solid var(--line); padding:10px 0; }
+  .check p { margin:0 0 6px; }
+  .ctl { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .ctl label { cursor:pointer; }
+  .ctl input[type=text] { flex:1 1 220px; padding:4px 6px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
+  .pass { color:var(--pass); } .fail { color:var(--fail); } .note { color:var(--note); }
+  .muted { color:var(--muted); } .caveat { color:var(--note); font-size:13px; }
+  textarea { width:100%; min-height:180px; box-sizing:border-box; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; font:12px/1.4 ui-monospace,monospace; }
+  #status { margin-left:8px; }
+</style>
+</head>
+<body>
+<h1>Embed providers batch 1 - checks</h1>
+<p class="muted">For each provider, work through the 5 checks in Neon (Example workspace), mark Pass / Fail / Note, then press <b>Copy results</b> and paste the text back in the chat.
+Videos land in "&lt;Workspace&gt; Video Components Library", audio in "&lt;Workspace&gt; Audio Components Library" (for the Example workspace: "Example Video Components Library" / "Example Audio Components Library").</p>
+<div id="app"></div>
+
+<div class="card">
+  <button class="primary" id="copy">Copy results</button><span id="status" class="muted"></span>
+  <p class="muted">If copying does not work, select the text below (click, then Ctrl/Cmd+A) and copy it manually.</p>
+  <textarea id="out" readonly></textarea>
+</div>
+
+<script>
+(function () {
+  var PROVIDERS = [
+    { name: 'vimeo', label: 'Vimeo', lib: 'Video', urls: ['https://vimeo.com/76979871', 'https://player.vimeo.com/video/76979871'] },
+    { name: 'tiktok', label: 'TikTok', lib: 'Video', urls: ['https://www.tiktok.com/@scout2015/video/6718335390845095173', 'https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1'],
+      caveat: 'Known: TikTok oEmbed has no title, so the object title is expected to be "TikTok video 6718335390845095173" (generic, not a failure).' },
+    { name: 'spotify', label: 'Spotify', lib: 'Audio', urls: ['https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT', 'https://open.spotify.com/intl-it/track/4cOdK2wGLETKBW3PvgPWqT?si=x'] },
+    { name: 'soundcloud', label: 'SoundCloud', lib: 'Audio', urls: ['https://soundcloud.com/forss/flickermood'] },
+    { name: 'applepodcasts', label: 'Apple Podcasts', lib: 'Audio',
+      urls: ['https://podcasts.apple.com/us/podcast/jesse-eisenberg-is-riddled-with-jewish-guilt-he-wishes/id1200361736?i=1000805845884&uo=4'],
+      caveat: 'Known: Apple lookup cannot resolve a single episode, so the title is expected to be "Apple Podcasts episode 1000805845884" and the info comes from the show (collection) lookup (generic, not a failure).' }
+  ];
+  function checks(p) {
+    var second = p.urls.length > 1
+      ? 'Paste the second URL form (' + p.urls[1] + ') in the body of the same article, or in another article. The same object is reused: no new object appears in the ' + p.lib + ' Components Library folder.'
+      : 'Paste the same URL again (in the same article, below the first component, or in another article). The same object is reused: no new object appears in the ' + p.lib + ' Components Library folder.';
+    return [
+      'Open any article in the Example workspace (it opens in the Story Editor), click inside the body text and paste the URL above. The ' + p.label + ' component appears with a visible player (not blank, not an error box).',
+      second,
+      'Click the component, then the gear (Settings) button on it. Change the layout and add or change the caption: the component in the editor updates accordingly.',
+      'In the Neon navigation, open "Example ' + p.lib + ' Components Library". The ' + p.label + ' object is listed with a readable title' + (p.caveat ? ' (see the known caveat above)' : '') + '.',
+      'Use the search and set the filter to Providers. "' + p.label + '" (' + p.name + ') is listed as a provider.'
+    ];
+  }
+  var state = {}; try { state = JSON.parse(localStorage.getItem('embed-batch-1') || '{}'); } catch (e) {}
+  function save() { try { localStorage.setItem('embed-batch-1', JSON.stringify(state)); } catch (e) {} }
+  function el(t, props, kids) { var e = document.createElement(t); for (var k in props || {}) e[k] = props[k]; (kids || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+
+  function copyText(text, done) {
+    function fallback() { var t = document.getElementById('out'); t.focus(); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+
+  var app = document.getElementById('app');
+  PROVIDERS.forEach(function (p) {
+    var card = el('div', { className: 'card' });
+    card.appendChild(el('h2', {}, [p.label + ' (' + p.name + ')']));
+    p.urls.forEach(function (u, i) {
+      var b = el('button', { textContent: 'Copy' });
+      b.onclick = function () { var tmp = document.createElement('textarea'); tmp.value = u; document.body.appendChild(tmp); tmp.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(tmp); b.textContent = ok ? 'Copied' : 'Select manually'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+      card.appendChild(el('div', { className: 'url' }, [el('span', { className: 'muted', textContent: 'URL ' + (i + 1) }), el('code', { textContent: u }), b]));
+    });
+    if (p.caveat) card.appendChild(el('p', { className: 'caveat', textContent: p.caveat }));
+    checks(p).forEach(function (txt, i) {
+      var key = p.name + '-' + (i + 1);
+      var s = state[key] || { r: '', n: '' };
+      var ctl = el('div', { className: 'ctl' });
+      [['pass', 'Pass'], ['fail', 'Fail'], ['note', 'Note']].forEach(function (o) {
+        var inp = el('input', { type: 'radio', name: key, value: o[0], checked: s.r === o[0] });
+        inp.onchange = function () { s.r = o[0]; state[key] = s; save(); render(); };
+        ctl.appendChild(el('label', { className: o[0] }, [inp, ' ' + o[1]]));
+      });
+      var note = el('input', { type: 'text', placeholder: 'note (optional)', value: s.n });
+      note.oninput = function () { s.n = note.value; state[key] = s; save(); render(); };
+      ctl.appendChild(note);
+      card.appendChild(el('div', { className: 'check' }, [el('p', {}, [el('b', { textContent: 'Check ' + (i + 1) + '. ' }), txt]), ctl]));
+    });
+    app.appendChild(card);
+  });
+
+  function render() {
+    var rows = [];
+    PROVIDERS.forEach(function (p) {
+      checks(p).forEach(function (_, i) {
+        var s = state[p.name + '-' + (i + 1)] || { r: '', n: '' };
+        rows.push([p.name, 'check ' + (i + 1), s.r || 'not run', s.n.replace(/\s+/g, ' ')].join(' - '));
+      });
+    });
+    document.getElementById('out').value = 'provider - check - result - note\n' + rows.join('\n');
+  }
+  render();
+  document.getElementById('copy').onclick = function () {
+    copyText(document.getElementById('out').value, function (ok) {
+      document.getElementById('status').textContent = ok ? 'Copied to clipboard.' : 'Copy blocked: select the text below and copy it manually.';
+    });
+  };
+})();
+</script>
+</body>
+</html>

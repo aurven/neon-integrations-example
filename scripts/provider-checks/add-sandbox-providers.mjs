@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Usage: add-sandbox-providers.mjs <values.yaml> <fixtures.json> [--dry-run]
+// Adds missing Neon URL proxy providers (shape of the dailymotion block) right after the
+// `    providers:` line, and appends missing https://<host> origins to the `appDomainsFrame:` line.
+// Idempotent. Writes <values.yaml>.bak before changing anything. Prints only names and hosts,
+// never file content (the values file contains secrets).
+import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const [valuesPath, fixturesPath] = args.filter((a) => a !== '--dry-run');
+if (!valuesPath || !fixturesPath) {
+  console.error('usage: add-sandbox-providers.mjs <values.yaml> <fixtures.json> [--dry-run]');
+  process.exit(2);
+}
+
+const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
+const text = readFileSync(valuesPath, 'utf8');
+const lines = text.split('\n');
+
+const provIdx = lines.findIndex((l) => /^ {4}providers:\s*$/.test(l));
+if (provIdx < 0) { console.error('FAIL no "    providers:" line found'); process.exit(1); }
+const frameIdx = lines.findIndex((l) => /^\s*appDomainsFrame:\s*\S/.test(l));
+if (frameIdx < 0) { console.error('FAIL no single-line "appDomainsFrame:" found'); process.exit(1); }
+
+// Existing provider keys: 6-space-indented keys directly under providers:.
+const existing = new Set();
+for (let i = provIdx + 1; i < lines.length; i++) {
+  const l = lines[i];
+  if (l.trim() === '') continue;
+  const indent = l.match(/^ */)[0].length;
+  if (indent <= 4) break;
+  const m = l.match(/^ {6}([A-Za-z0-9_-]+):\s*$/);
+  if (m) existing.add(m[1]);
+}
+
+const block = (name, p) => [
+  `      ${name}:`,
+  '        enabled: true',
+  `        domain: ${p.domain}`,
+  '        port: 443',
+  '        scheme: "https"',
+  '        neonapp:',
+  '          route_path:',
+  `            - "/neon/api/${name}/*"`,
+  '          regex_uri:',
+  `            - "^/neon/api/${name}/(.*)"`,
+  '            - "/$1"',
+  '        backoffice:',
+  '          route_path:',
+  `            - "/${name}/*"`,
+  '          regex_uri:',
+  `            - "^/${name}/(.*)"`,
+  '            - "/$1"',
+  '        headers:',
+  '          set:',
+  `            X-Neon-Provider: "${name}"`,
+];
+
+const addedProviders = [];
+const newLines = [];
+for (const [name, p] of Object.entries(fixtures.providers)) {
+  if (existing.has(name)) continue;
+  addedProviders.push(name);
+  newLines.push(...block(name, p));
+}
+
+const frameLine = lines[frameIdx];
+const present = new Set(frameLine.split(/\s+/));
+const addedHosts = [];
+let frameNew = frameLine;
+for (const p of Object.values(fixtures.providers)) {
+  for (const h of p.iframeHosts || []) {
+    const origin = `https://${h}`;
+    if (present.has(origin)) continue;
+    present.add(origin);
+    addedHosts.push(h);
+    frameNew += ` ${origin}`;
+  }
+}
+
+console.log(`${dryRun ? '[dry-run] ' : ''}providers to add: ${addedProviders.length ? addedProviders.join(', ') : 'none'}`);
+console.log(`${dryRun ? '[dry-run] ' : ''}iframe hosts to add: ${addedHosts.length ? addedHosts.join(', ') : 'none'}`);
+
+if (dryRun || (!addedProviders.length && !addedHosts.length)) {
+  if (!dryRun) console.log('nothing to add');
+  process.exit(0);
+}
+
+copyFileSync(valuesPath, valuesPath + '.bak');
+lines[frameIdx] = frameNew;
+lines.splice(provIdx + 1, 0, ...newLines);
+writeFileSync(valuesPath, lines.join('\n'));
+console.log(`written (backup: ${valuesPath}.bak)`);
