@@ -56,6 +56,9 @@
     { "url": "https://soundcloud.com/forss/flickermood", "type": "soundcloud", "groups": { "user": "forss", "slug": "flickermood" }, "externalRef": "soundcloud-forss-flickermood" },
     { "url": "https://soundcloud.com/forss/sets/soulhack", "type": null },
     { "url": "https://soundcloud.com/discover", "type": null },
+    { "url": "https://soundcloud.com/forss/likes", "type": null },
+    { "url": "https://soundcloud.com/you/likes", "type": null },
+    { "url": "https://soundcloud.com/search/sounds?q=x", "type": null },
 
     { "url": "https://podcasts.apple.com/us/podcast/jesse-eisenberg-is-riddled-with-jewish-guilt-he-wishes/id1200361736?i=1000805845884&uo=4", "type": "applepodcasts", "groups": { "cc": "us", "slug": "jesse-eisenberg-is-riddled-with-jewish-guilt-he-wishes", "showId": "1200361736", "episodeId": "1000805845884" }, "externalRef": "applepodcasts-1000805845884" },
     { "url": "https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "type": null },
