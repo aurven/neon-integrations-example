@@ -1,0 +1,75 @@
+{
+  "note": "Unchecked candidates for batch 3 (social): values come from the batch 3 plan, corrected by the 2026-12-06 spike; sample URLs are real public posts found by web search / vendor pages 2026-12-06 and are unchecked against live Neon. Run probe-endpoints.mjs to verify endpoints. Instagram, Facebook and Threads oEmbed answer without a token but return no author_name/title, so titlePath is provider_name. Bluesky iframe needs the DID, resolved from the getPostThread response; iframeSrc below uses the sample DID.",
+  "providers": {
+    "x": {
+      "domain": "publish.x.com",
+      "iframeHosts": ["platform.twitter.com"],
+      "infoUrl": "https://publish.x.com/oembed?url=https%3A%2F%2Ftwitter.com%2F{user}%2Fstatus%2F{postId}&omit_script=1&dnt=true",
+      "titlePath": "author_name",
+      "iframeSrc": "https://platform.twitter.com/embed/Tweet.html?id={postId}&theme=light&dnt=true"
+    },
+    "instagram": {
+      "domain": "graph.facebook.com",
+      "iframeHosts": ["www.instagram.com"],
+      "infoUrl": "https://graph.facebook.com/v25.0/instagram_oembed?url=https%3A%2F%2Fwww.instagram.com%2F{kind}%2F{shortcode}%2F&omitscript=true",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://www.instagram.com/{kind}/{shortcode}/embed/captioned/"
+    },
+    "facebook": {
+      "domain": "graph.facebook.com",
+      "iframeHosts": ["www.facebook.com"],
+      "infoUrl": "https://graph.facebook.com/v25.0/oembed_{kind}?url=https%3A%2F%2Fwww.facebook.com%2F{page}%2F{kind}s%2F{postId}&omitscript=true",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://www.facebook.com/plugins/{kind}.php?href=https%3A%2F%2Fwww.facebook.com%2F{page}%2F{kind}s%2F{postId}&show_text=true"
+    },
+    "threads": {
+      "domain": "graph.threads.com",
+      "iframeHosts": ["www.threads.com"],
+      "infoUrl": "https://graph.threads.com/oembed?url=https%3A%2F%2Fwww.threads.com%2F%40{user}%2Fpost%2F{shortcode}",
+      "titlePath": "provider_name",
+      "iframeSrc": "https://www.threads.com/@{user}/post/{shortcode}/embed"
+    },
+    "bluesky": {
+      "domain": "public.api.bsky.app",
+      "iframeHosts": ["embed.bsky.app"],
+      "infoUrl": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?uri=at%3A%2F%2F{handle}%2Fapp.bsky.feed.post%2F{rkey}&depth=0&parentHeight=0",
+      "titlePath": "thread.post.author.displayName",
+      "iframeSrc": "https://embed.bsky.app/embed/did:plc:cee5my7w7ivfjuw2wnqvnzen/app.bsky.feed.post/{rkey}"
+    },
+    "reddit": {
+      "domain": "www.reddit.com",
+      "iframeHosts": ["embed.reddit.com"],
+      "infoUrl": "https://www.reddit.com/oembed?url=https%3A%2F%2Fwww.reddit.com%2Fr%2F{sub}%2Fcomments%2F{postId}%2F",
+      "titlePath": "title",
+      "iframeSrc": "https://embed.reddit.com/r/{sub}/comments/{postId}/?embed=true&theme=light"
+    }
+  },
+  "cases": [
+    { "url": "https://x.com/NASA/status/1896614250543522043", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
+    { "url": "https://twitter.com/NASA/status/1896614250543522043?s=20", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
+    { "url": "https://mobile.twitter.com/NASA/status/1896614250543522043", "type": "x", "groups": { "user": "NASA", "postId": "1896614250543522043" }, "externalRef": "x-1896614250543522043" },
+    { "url": "https://x.com/NASA", "type": null },
+    { "url": "https://t.co/abc", "type": null },
+
+    { "url": "https://www.instagram.com/p/ChDathNIIdh/", "type": "instagram", "groups": { "kind": "p", "shortcode": "ChDathNIIdh" }, "externalRef": "instagram-ChDathNIIdh" },
+    { "url": "https://www.instagram.com/reel/ChDathNIIdh/?igsh=x", "type": "instagram", "groups": { "kind": "reel", "shortcode": "ChDathNIIdh" }, "externalRef": "instagram-ChDathNIIdh" },
+    { "url": "https://www.instagram.com/nasa/", "type": null },
+
+    { "url": "https://www.facebook.com/NASA/posts/pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl", "type": "facebook", "groups": { "page": "NASA", "kind": "post", "postId": "pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl" }, "externalRef": "facebook-pfbid02p2BANvDUJHNq3Mf5iwz1ryQY1Rwvz3LoZibL5LdZxoJXbwHC8Jpi8t4HjAbNkUjBl" },
+    { "url": "https://www.facebook.com/NASA/videos/1778846712474114/", "type": "facebook", "groups": { "page": "NASA", "kind": "video", "postId": "1778846712474114" }, "externalRef": "facebook-1778846712474114" },
+    { "url": "https://www.facebook.com/permalink.php?story_fbid=1&id=2", "type": null },
+    { "url": "https://fb.watch/abc/", "type": null },
+
+    { "url": "https://www.threads.net/@nasa/post/Dfc_lfaAgnE", "type": "threads", "groups": { "user": "nasa", "shortcode": "Dfc_lfaAgnE" }, "externalRef": "threads-Dfc_lfaAgnE" },
+    { "url": "https://www.threads.com/@nasa/post/Dfc_lfaAgnE?xmt=x", "type": "threads", "groups": { "user": "nasa", "shortcode": "Dfc_lfaAgnE" }, "externalRef": "threads-Dfc_lfaAgnE" },
+    { "url": "https://www.threads.com/@nasa", "type": null },
+
+    { "url": "https://bsky.app/profile/nasa.gov.web.brid.gy/post/3mv2gsxc3nkd2", "type": "bluesky", "groups": { "handle": "nasa.gov.web.brid.gy", "rkey": "3mv2gsxc3nkd2" }, "externalRef": "bluesky-nasa.gov.web.brid.gy-3mv2gsxc3nkd2" },
+    { "url": "https://bsky.app/profile/nasa.gov.web.brid.gy", "type": null },
+
+    { "url": "https://www.reddit.com/r/funny/comments/1abc23/my_restaurant_gets_boring_over_spring_break_gotta/", "type": "reddit", "groups": { "sub": "funny", "postId": "1abc23" }, "externalRef": "reddit-1abc23" },
+    { "url": "https://old.reddit.com/r/funny/comments/1abc23/", "type": "reddit", "groups": { "sub": "funny", "postId": "1abc23" }, "externalRef": "reddit-1abc23" },
+    { "url": "https://www.reddit.com/r/funny/", "type": null },
+    { "url": "https://redd.it/1abc23", "type": null }
+  ]
+}

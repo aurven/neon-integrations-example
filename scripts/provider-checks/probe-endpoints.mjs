@@ -2,6 +2,7 @@
 // Usage: probe-endpoints.mjs <fixtures.json>
 // For each provider, probes the oEmbed/info endpoint and the iframe src using its first positive case.
 import { readFileSync } from 'node:fs';
+import https from 'node:https';
 
 const [fixturesPath] = process.argv.slice(2);
 if (!fixturesPath) {
@@ -27,9 +28,20 @@ async function probeInfo(p, groups) {
   return { ok: `${p.titlePath}=${JSON.stringify(String(v).slice(0, 60))}` };
 }
 
+// Meta (Instagram, Threads, Facebook) serves X-Frame-Options: DENY / 400 unless the request carries the Sec-Fetch headers a browser sends for a framed
+// navigation. fetch() forbids Sec-* headers, so the iframe probe uses node:https.
+const getFramed = (url) => new Promise((resolve, reject) => {
+  const req = https.get(url, { timeout: 10000, headers: { 'User-Agent': UA, Accept: 'text/html,*/*', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site' } }, (r) => {
+    r.resume();
+    resolve({ status: r.statusCode, headers: { get: (k) => { const v = r.headers[k.toLowerCase()]; return Array.isArray(v) ? v.join(', ') : v ?? null; } } });
+  });
+  req.on('timeout', () => req.destroy(new Error('timeout')));
+  req.on('error', reject);
+});
+
 async function probeIframe(p, groups) {
   const url = fill(p.iframeSrc, groups);
-  const res = await get(url);
+  const res = await getFramed(url);
   if (res.status !== 200) return `HTTP ${res.status} ${url}`;
   const xfo = res.headers.get('x-frame-options');
   if (xfo) return `x-frame-options: ${xfo} ${url}`;
