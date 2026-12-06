@@ -15,7 +15,7 @@ Sandboxes are managed by the `neon` CLI (Rancher Desktop + Helm). Current sandbo
 |---|---|
 | Application conf repo (git, branch `poc/demorc`) | `~/.neon/data/<sandbox>-neon/conf/application` (demorc: `~/.neon/data/demorc-neon/conf/application`) |
 | System conf repo (git, DTDs) | `~/.neon/data/<sandbox>-neon/conf/system` |
-| Sandbox Helm values (gateway provider routes) | `~/.neon/sandboxes/<sandbox>/values.yaml` — **not versioned, contains secrets** |
+| Sandbox Helm values (gateway provider routes) | `~/.neon/sandboxes/<sandbox>/values-minimal.yaml` (the file `neon reload` uses; `values.yaml` beside it is not the live one) — **not versioned, contains secrets** |
 | Last rendered manifest (read-only reference) | `~/.neon/data/<sandbox>-neon/manifest_*.yaml` |
 | Component authoring guide | `<application>/ui-custom/components/AGENTS.md` |
 
@@ -33,7 +33,7 @@ Verify the API against its docs before writing templates (see the Transistor not
 
 ## Step 2 — Gateway route (sandbox values)
 
-In `~/.neon/sandboxes/<sandbox>/values.yaml`, under the existing `providers:` map (next to `flourish`, `youtube`, `dailymotion`, `demo-integration`), add:
+In `~/.neon/sandboxes/<sandbox>/values-minimal.yaml`, under the existing `providers:` map (next to `flourish`, `youtube`, `dailymotion`, `demo-integration`), add:
 
 ```yaml
       <name>:
@@ -58,6 +58,22 @@ In `~/.neon/sandboxes/<sandbox>/values.yaml`, under the existing `providers:` ma
             X-Neon-Provider: "<name>"
             x-api-key: "<ask the user to paste the key here>"   # header name per provider API
 ```
+
+**OAuth2 client credentials** (expiring tokens, e.g. Dailymotion Data API as provider `api-dailymotion`): instead of a static auth header, add under the provider:
+
+```yaml
+        auth:
+          oauth2ClientCredentials:
+            tokenUrl: "https://api.<provider>.com/oauth/token"
+            scope: ""                 # optional, sent only when set
+            # secretName: provider-<name>   (default)
+            refreshSkewSeconds: 60
+            timeoutMs: 3000
+```
+
+The gateway fetches, caches (per worker) and renews the token and sets `Authorization: Bearer <token>` (a client-sent `Authorization` is replaced). Client ID/secret live in the Kubernetes Secret `provider-<name>` (keys `client_id`, `client_secret`) — sandbox: ask the user to run `kubectl create secret -n <namespace> generic provider-<name> --from-literal=client_id=… --from-literal=client_secret=…` themselves. Missing Secret → routes `InvalidSpec`, provider answers 404; token failure → 502 `provider_token_unavailable`. Only `client_credentials` with credentials in the request **body** is supported: not password grant, JWT assertion, Basic-auth token requests, non-Bearer headers or per-user tokens — those need a NIEx shim. Source of truth: `~/Repos/neon/neon/com.eidosmedia.portal.neon-docs/src/documentation/developer/modules/cookbook/docs/features/configuration/external-content-providers.md`.
+
+Provider rules: name = letters, digits, `-` (it is also a k8s resource and role-area name); **one provider = one domain** (oEmbed host and Data API host are two providers); gateway checks role `UPLOAD` on functional area `PROVIDER_<NAME>`; a new provider needs Directory + NeonApp restart (catalog read at startup) before assigning that role. Outside sandboxes the catalog is managed by the MSO team.
 
 Apply with `neon reload` (re-runs helm upgrade with stored config). Check the rendered routes with `neon chart` or by grepping the new manifest for `<name>` (redacting secrets). `https://<neonbo-host>/<name>/...` must now proxy to the provider with the key injected. Pexels is the exception: it is a built-in provider (`directory.providers: cloudinary,pexels`) with forward-auth `PROVIDER_PEXELS`; custom providers use the `providers:` map.
 
@@ -131,7 +147,7 @@ A NIEx panel can insert a provider asset by URL, as the External Sources panel d
 ## Step 9 — Apply and verify
 
 1. Commit conf changes in the `application` (and `system`, if DTD changed) repos on the sandbox branch. Do not push unless asked.
-2. `neon reload` after `values.yaml` changes; `neon applysetup` after Groovy setup changes (re-runs env-setup jobs).
+2. `neon reload` after `values-minimal.yaml` changes (it also starts an env-setup job). Then restart Discovery, Contents, Directory and NeonApp (`kubectl -n <ns> rollout restart deploy/<ns>-discovery deploy/<ns>-contents deploy/<ns>-directory deploy/<ns>-neonapp`) so the provider catalog (held in the `discovery-env` configmap) is reloaded. Without the Discovery restart, env-setup fails with `InvalidTypeException: Cannot set in UrlSourceBehavior a providerName not deployed`, and give the admin user the role on `PROVIDER_<NAME>` (UPLOAD, plus CONFIGURE so setup may create the type). Until that role exists, env-setup fails in `Types.groovy` with `SDKMissingPrivilegesException … Provider <name> … CONFIGURE`. Then `neon applysetup`.
 3. Verify:
    - `curl` (authenticated session) `https://<neonbo-host>/<name>/<api path>` returns the provider JSON → route + key OK.
    - Paste/drop a matching URL into an article → node of type `url/<name>` created in the workfolder, title/attributes filled, re-drop reuses it.
@@ -139,7 +155,7 @@ A NIEx panel can insert a provider asset by URL, as the External Sources panel d
 
 ## Checklist
 
-- [ ] values.yaml `providers.<name>` route (neonapp + backoffice) with auth header; `neon reload`
+- [ ] values-minimal.yaml `providers.<name>` route (neonapp + backoffice) with auth header; `neon reload`
 - [ ] CSP updated if the browser loads provider media/iframes
 - [ ] Types.groovy `urlSourceBehavior` + `syncType("<name>", "url", …)` with label
 - [ ] `<name>.mt` metadata template
