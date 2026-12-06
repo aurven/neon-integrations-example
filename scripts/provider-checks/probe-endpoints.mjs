@@ -30,9 +30,13 @@ async function probeInfo(p, groups) {
 
 // Meta (Instagram, Threads, Facebook) serves X-Frame-Options: DENY / 400 unless the request carries the Sec-Fetch headers a browser sends for a framed
 // navigation. fetch() forbids Sec-* headers, so the iframe probe uses node:https.
-const getFramed = (url) => new Promise((resolve, reject) => {
+const getFramed = (url, hops = 5) => new Promise((resolve, reject) => {
   const req = https.get(url, { timeout: 10000, headers: { 'User-Agent': UA, Accept: 'text/html,*/*', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site' } }, (r) => {
     r.resume();
+    if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
+      if (hops <= 0) return reject(new Error('too many redirects'));
+      return getFramed(new URL(r.headers.location, url).href, hops - 1).then(resolve, reject);
+    }
     resolve({ status: r.statusCode, headers: { get: (k) => { const v = r.headers[k.toLowerCase()]; return Array.isArray(v) ? v.join(', ') : v ?? null; } } });
   });
   req.on('timeout', () => req.destroy(new Error('timeout')));
