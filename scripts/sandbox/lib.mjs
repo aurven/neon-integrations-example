@@ -28,6 +28,15 @@ export function parseEnvFile(text) {
   return out;
 }
 
+// plugin.yaml of the throwaway Helm 4 post-renderer plugin (helm only accepts a plugin name, not an executable).
+// scriptPath is JSON-quoted so a path with spaces or quotes stays one argv element.
+export function postRendererPluginYaml(scriptPath) {
+  return [
+    'apiVersion: v1', 'name: niex-hostaliases', 'type: postrenderer/v1', 'version: 0.1.0', 'runtime: subprocess',
+    'runtimeConfig:', '  platformCommand:', '    - command: node', `      args: [${JSON.stringify(scriptPath)}]`, '',
+  ].join('\n');
+}
+
 export function neonHosts(envId) {
   return ['bo', 'app', 'fo'].map((k) => `neon-${k}-${envId}.neon.test`);
 }
@@ -60,11 +69,16 @@ export function buildSecretManifests({ adminApiKey, boApiKey, userApiKey, enviro
   ];
 }
 
-// Helm post-render logic: adds spec.template.spec.hostAliases to Deployments only; replaces an existing entry
+// Helm post-render logic: annotates PVCs helm.sh/resource-policy=keep and adds spec.template.spec.hostAliases to Deployments; replaces an existing entry
 // for the same ip, so reruns are idempotent.
 export function injectHostAliases(manifestsYaml, ip, hostnames) {
   const docs = yaml.loadAll(manifestsYaml).filter((d) => d != null);
   for (const d of docs) {
+    if (d.kind === 'PersistentVolumeClaim') {
+      // Sandbox only: `helm uninstall` must keep the data PVC (sandbox-down --purge deletes it explicitly).
+      d.metadata.annotations = { ...(d.metadata.annotations || {}), 'helm.sh/resource-policy': 'keep' };
+      continue;
+    }
     if (d.kind !== 'Deployment') continue;
     const spec = d.spec.template.spec;
     spec.hostAliases = [...(spec.hostAliases || []).filter((a) => a.ip !== ip), { ip, hostnames: [...hostnames] }];

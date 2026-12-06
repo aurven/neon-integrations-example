@@ -70,10 +70,15 @@ curl http://127.0.0.1:13001/healthz
 ## How the deploy works (and why)
 
 ```
-helm template ... -f helmchart/values_sandbox-demorc.yaml | node scripts/sandbox/post-render.mjs | kubectl apply -n neon-integrations-example -f -
+helm upgrade --install neon-integrations-example helmchart -n neon-integrations-example \
+  -f helmchart/values_sandbox-demorc.yaml --post-renderer niex-hostaliases --take-ownership
 ```
 
-helm 4 accepts only a post-renderer **plugin** for `--post-renderer`, not an executable, so `sandbox-up` renders with `helm template`, pipes through the post-renderer (hostAliases) and applies with `kubectl apply`. There is therefore no Helm release; `sandbox-down` deletes by label `app.kubernetes.io/name=neon-integrations-example`. The two Secrets are created first, from stdin, never from files in the chart. The sandbox layer also sets `nodeWorkload: ""` because the Rancher Desktop node has no `eidosmedia.com/workload` label (the chart would otherwise require it and the pod stays `Pending`).
+Same pattern as NIS: a real Helm release (`helm -n neon-integrations-example status neon-integrations-example`). helm 4 accepts only a post-renderer **plugin**, so `sandbox-up` writes a throwaway plugin (`niex-hostaliases`) into a temp dir, points `HELM_PLUGINS` at it for that one call and removes it afterwards; nothing is installed in your Helm. The plugin runs `scripts/sandbox/post-render.mjs`, which adds `hostAliases` to the Deployment and marks the PVC `helm.sh/resource-policy: keep` (so `helm uninstall` keeps the data). `--take-ownership` lets Helm adopt resources created by the earlier kubectl-apply deploy. `sandbox-down` runs `helm uninstall` (and still sweeps by label for a leftover of the old deploy).
+
+The two Secrets are created before Helm, from stdin, never from files in the chart, with a **server-side apply** (`kubectl apply --server-side`): no `last-applied-configuration` annotation keeps a plaintext copy of the values (`sandbox-up` also strips one left by an older client-side apply). The sandbox layer also sets `nodeWorkload: ""` because the Rancher Desktop node has no `eidosmedia.com/workload` label (the chart would otherwise require it and the pod stays `Pending`).
+
+Right after `up`, the gateway may answer `503` on the new host for a few seconds while APISIX picks up the route; retry.
 
 ## Troubleshooting
 
@@ -93,6 +98,5 @@ helm 4 accepts only a post-renderer **plugin** for `--post-renderer`, not an exe
 
 ## Known limitations
 
-- `kubectl apply` does not prune: a resource removed from the chart later lingers until `sandbox-down`.
 - The route host in `values_sandbox-demorc.yaml` is hardcoded to `demorc`; another env needs another values layer.
 - The Guardian import and similar jobs write only to the mounted writable directories (`data`, `logs`, `config`, `imports`, `tmp`); the root filesystem is read-only.

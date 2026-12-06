@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Post-renderer for the sandbox release: reads rendered manifests on stdin, injects hostAliases into the
-// Deployment (em-generic-chart has no hostAliases key), writes the result to stdout.
+// Deployment (em-generic-chart has no hostAliases key) and marks PVCs helm.sh/resource-policy=keep, writes the
+// result to stdout.
 // Env: SANDBOX_GATEWAY_IP (APISIX gateway ClusterIP), SANDBOX_NEON_HOSTS (comma separated hostnames).
-// Why a pipe and not `helm --post-renderer`: helm 4 only accepts a post-renderer PLUGIN name, not an
-// executable path, so sandbox-up.mjs runs `helm template | post-render.mjs | kubectl apply`.
+// helm 4 only accepts a post-renderer PLUGIN name, so sandbox-up.mjs wraps this script in a throwaway plugin
+// (temp dir via HELM_PLUGINS; see postRendererPluginYaml in lib.mjs).
 import { injectHostAliases } from './lib.mjs';
 
 const ip = process.env.SANDBOX_GATEWAY_IP;

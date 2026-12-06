@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Removes NIEx from the local sandbox: deletes everything labelled app.kubernetes.io/name=neon-integrations-example
-// (applied by sandbox-up.mjs via helm template | kubectl apply; there is no Helm release) and the two Secrets.
-// The PVC niex-data is kept unless --purge (which also deletes the namespace).
+// Removes NIEx from the local sandbox: `helm uninstall` of the release neon-integrations-example (sandbox-up.mjs),
+// then the two Secrets. The PVC niex-data carries helm.sh/resource-policy=keep, so it survives unless --purge
+// (which also deletes the namespace). A leftover from the old kubectl-apply deploy (no release) is removed by label.
 //   node scripts/sandbox-down.mjs --neon <env> [--purge]
 import { spawnSync } from 'node:child_process';
 import { validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME } from './sandbox/lib.mjs';
@@ -35,8 +35,18 @@ if (ctx !== 'rancher-desktop') { console.error(`kubectl context is '${ctx || 'no
 if (kubectl(['get', 'ns', NAMESPACE]).status !== 0) { console.log(`Namespace ${NAMESPACE} not found: nothing to do.`); process.exit(0); }
 
 const label = 'app.kubernetes.io/name=neon-integrations-example';
+const hasRelease = (() => {
+  const r = spawnSync('helm', ['--kube-context', CONTEXT, '-n', NAMESPACE, 'status', 'neon-integrations-example'], { encoding: 'utf8' });
+  if (r.error) { console.error(`cannot run 'helm': ${r.error.code || r.error.message}. Nothing changed.`); process.exit(1); }
+  return r.status === 0;
+})();
+if (hasRelease) {
+  const r = spawnSync('helm', ['--kube-context', CONTEXT, '-n', NAMESPACE, 'uninstall', 'neon-integrations-example'], { encoding: 'utf8' });
+  if (r.status !== 0) { console.error(r.stderr); process.exit(1); }
+  process.stdout.write(r.stdout);
+}
 const del = (a) => { const r = kubectl(a); if (r.status !== 0) { console.error(r.stderr); process.exit(1); } process.stdout.write(r.stdout); };
-// The PVC carries the label too, so it is excluded from the label sweep and deleted only with --purge.
+// Legacy sweep (no-op after a helm uninstall). The PVC is excluded and deleted only with --purge.
 del(['-n', NAMESPACE, 'delete', 'deployment,service,configmap,serviceaccount,apisixroute', '-l', label, '--ignore-not-found']);
 del(['-n', NAMESPACE, 'delete', 'secret', SECRETS_NAME, ENVS_NAME, '--ignore-not-found']);
 if (purge) {

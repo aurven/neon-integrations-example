@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import * as yaml from 'js-yaml';
 import {
   validEnvId,
-  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, checkPrereqs, neonHosts, withTempDir,
+  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, postRendererPluginYaml, checkPrereqs, neonHosts, withTempDir,
 } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
@@ -67,6 +67,19 @@ test('injectHostAliases touches only the Deployment and is idempotent', () => {
   assert.deepEqual(docs[1].spec.template.spec.hostAliases, [{ ip: '10.0.0.5', hostnames: ['a.neon.test', 'b.neon.test'] }]);
   assert.equal(docs[1].spec.template.spec.containers[0].name, 'c');
   assert.equal(injectHostAliases(once, '10.0.0.5', ['a.neon.test', 'b.neon.test']), once);
+});
+
+test('injectHostAliases marks PVCs resource-policy keep, keeping other annotations', () => {
+  const pvc = 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: d\n  annotations:\n    a: b\n';
+  const out = yaml.loadAll(injectHostAliases(pvc, '10.0.0.5', ['a.neon.test']))[0];
+  assert.deepEqual(out.metadata.annotations, { a: 'b', 'helm.sh/resource-policy': 'keep' });
+});
+
+test('postRendererPluginYaml is a valid postrenderer/v1 plugin with a quoted script path', () => {
+  const doc = yaml.load(postRendererPluginYaml('/p with space/post-render.mjs'));
+  assert.equal(doc.type, 'postrenderer/v1');
+  assert.equal(doc.runtime, 'subprocess');
+  assert.deepEqual(doc.runtimeConfig.platformCommand, [{ command: 'node', args: ['/p with space/post-render.mjs'] }]);
 });
 
 test('neonHosts derives the three sandbox hosts', () => {

@@ -4,11 +4,13 @@
 // Needs: kubectl (context rancher-desktop), helm, docker, ARTIFACTORY_USER/ARTIFACTORY_TOKEN, and the env
 // file .env.sandbox-<env> (NEON_BO_URL, NEON_BO_API_KEY, NEON_USER_API_KEY; copy it from the kit).
 //
-// Deploy path (decision): helm 4 accepts only a post-renderer PLUGIN, not an executable, so the manifests are
-// rendered with `helm template`, piped through scripts/sandbox/post-render.mjs (hostAliases) and applied with
-// `kubectl apply` (so there is no Helm release; sandbox-down deletes by label). Rerun = re-apply (idempotent).
-// Secrets go to kubectl on stdin only; Artifactory creds only from env (helm repo add --password-stdin into a
-// temp dir removed in finally). Secret values are never printed.
+// Deploy path (same pattern as NIS): a real Helm release (`helm upgrade --install`, release and namespace
+// neon-integrations-example). helm 4 accepts only a post-renderer PLUGIN, so a throwaway plugin dir (temp, found
+// through HELM_PLUGINS, never installed globally) points at scripts/sandbox/post-render.mjs (hostAliases, PVC keep).
+// --take-ownership adopts resources an earlier kubectl-apply deploy created. Secrets are applied BEFORE helm,
+// from stdin, with a server-side apply (no last-applied annotation keeps a plaintext copy; a leftover one from the
+// old client-side apply is stripped). Artifactory creds only from env (helm repo add --password-stdin into a temp
+// dir removed in finally). Secret values are never printed.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
@@ -16,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir,
+  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir, postRendererPluginYaml,
 } from './sandbox/lib.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -119,22 +121,36 @@ try {
   process.exit(1);
 }
 
-const applyStdin = (input, what) => must(run('kubectl', ['apply', '-n', NAMESPACE, '-f', '-'], { input }), what);
+const applyStdin = (input, what, extra = []) => must(run('kubectl', ['apply', '-n', NAMESPACE, ...extra, '-f', '-'], { input }), what);
+const SSA = ['--server-side', '--field-manager=niex-sandbox', '--force-conflicts'];
 
 step(`Creating namespace ${NAMESPACE} (if needed)`);
 applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'Namespace', metadata: { name: NAMESPACE } }), 'kubectl apply namespace');
 
-step('Applying Secrets (via stdin)');
+step('Applying Secrets (server-side, via stdin)');
 const envsJson = buildEnvironmentsJson(env, { envId, extApiKey, niexHost, appUrl });
 const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KEY, userApiKey: env.NEON_USER_API_KEY, environmentsJson: envsJson });
-applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets');
+applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets', SSA);
+// An earlier client-side apply left the stringData in this annotation; drop it (no-op when absent).
+run('kubectl', ['-n', NAMESPACE, 'annotate', 'secret', SECRETS_NAME, ENVS_NAME, 'kubectl.kubernetes.io/last-applied-configuration-', '--overwrite']);
 
-step('Rendering chart, injecting hostAliases, applying');
-const rendered = must(run('helm', ['template', 'neon-integrations-example', join(root, 'helmchart'), '-n', NAMESPACE, '-f', layerFile], { maxBuffer: 64 * 1024 * 1024 }), 'helm template').stdout;
-const post = must(run('node', [join(root, 'scripts', 'sandbox', 'post-render.mjs')], {
-  input: rendered, env: { ...process.env, SANDBOX_GATEWAY_IP: gatewayIp, SANDBOX_NEON_HOSTS: hosts.join(',') },
-}), 'post-render');
-applyStdin(post.stdout, 'kubectl apply manifests');
+step('helm upgrade --install (hostAliases post-renderer plugin)');
+try {
+  withTempDir('niex-plugins-', (plugins) => {
+    const dir = join(plugins, 'niex-hostaliases');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'plugin.yaml'), postRendererPluginYaml(join(root, 'scripts', 'sandbox', 'post-render.mjs')));
+    const r = run('helm', [
+      'upgrade', '--install', 'neon-integrations-example', join(root, 'helmchart'), '-n', NAMESPACE, '-f', layerFile,
+      '--post-renderer', 'niex-hostaliases', '--take-ownership', '--timeout', '300s',
+    ], { env: { ...process.env, HELM_PLUGINS: plugins, SANDBOX_GATEWAY_IP: gatewayIp, SANDBOX_NEON_HOSTS: hosts.join(',') } });
+    process.stdout.write(r.stdout || '');
+    if (r.status !== 0) throw new Error(`helm upgrade --install failed:\n${r.stderr}`);
+  });
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
 
 step('Waiting for rollout');
 await new Promise((resolve) => {
@@ -157,4 +173,4 @@ Then open:
     https://${niexHost}/
 Ext apikey (header 'apikey') stored in: ${join(valuesDir, 'ext-apikey')}
 Admin apikey stored in: ${join(valuesDir, 'admin-apikey')}
-Secrets: ${SECRETS_NAME}, ${ENVS_NAME} in namespace ${NAMESPACE}. Tear down: node scripts/sandbox-down.mjs --neon ${envId} [--purge]`);
+Secrets: ${SECRETS_NAME}, ${ENVS_NAME} in namespace ${NAMESPACE}. Helm release: neon-integrations-example (helm -n ${NAMESPACE} status neon-integrations-example). Tear down: node scripts/sandbox-down.mjs --neon ${envId} [--purge]`);

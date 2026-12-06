@@ -1,9 +1,8 @@
 # SANDBOX ONLY (local Rancher Desktop Neon sandbox). Never a Kubox layer: do not deploy to a real cluster.
 # Pre-created by scripts/sandbox-up.mjs: Secrets neon-integrations-example-secrets and -envs.
-# hostAliases: em-generic-chart has no hostAliases key, so sandbox-up renders with `helm template`, pipes the
-# output through scripts/sandbox/post-render.mjs (env SANDBOX_GATEWAY_IP = gateway ClusterIP, SANDBOX_NEON_HOSTS =
-# comma separated neon-*-demorc.neon.test names) and applies it with `kubectl apply` (helm 4 only accepts
-# post-renderer plugins, not executables). Host-based gateway routing means the
+# hostAliases: em-generic-chart has no hostAliases key, so sandbox-up runs `helm upgrade --install` with a
+# throwaway post-renderer plugin that runs scripts/sandbox/post-render.mjs (env SANDBOX_GATEWAY_IP = gateway
+# ClusterIP, SANDBOX_NEON_HOSTS = comma separated neon-*-demorc.neon.test names). Host-based gateway routing means the
 # names must resolve to the gateway IP; pointing URLs at the in-cluster Service would not work.
 generic-chart:
   # The Rancher Desktop node has no eidosmedia.com/workload label: drop the generated nodeAffinity/toleration.
