@@ -22,6 +22,37 @@ Sample assets (real, public; found in LottieFiles/dotlottie-web docs and web gui
 - Embed iframe `https://lottie.host/embed/{uuid}/{file}.{ext}`; no loop/autoplay settings in the component (optional `fit` only).
 - iframe host `lottie.host`; no auth, no UA override.
 
+## Providers shipped in batch 4
+
+Neon URL proxy type: lottiefiles (content type WIDGET, `<widget-component>`).
+Auth: none. Secret: none (public oEmbed, no key injected). No static headers, no User-Agent override.
+Role: `PROVIDER_LOTTIEFILES` with `UPLOAD` for editors, plus `CONFIGURE` for the user running setup.
+
+| Provider | Upstream domain | NeonApp route | BO route | Static headers | iframe host(s) for `appDomainsFrame` | Role |
+|---|---|---|---|---|---|---|
+| lottiefiles | embed.lottiefiles.com | `/neon/api/lottiefiles/*` | `/lottiefiles/*` | none | https://lottie.host | `PROVIDER_LOTTIEFILES` (`UPLOAD`, `CONFIGURE`) |
+
+Folders: the type is registered in the base folder and in the standing `Interactive Components Library` folder (`createInteractiveComponentsFolders`).
+
+Sandbox: route and `appDomainsFrame` origin were applied to the demorc `values-minimal.yaml` with
+`node scripts/provider-checks/add-sandbox-providers.mjs <values.yaml> scripts/provider-checks/fixtures/embed-batch-4.json`
+(idempotent, writes a `.bak`).
+
+## Restart order
+
+After the values change: `neon reload`, then restart Discovery, Contents, Directory, NeonApp (in that order), assign the role, then `neon applysetup`.
+The provider catalog lives in the discovery-env configmap; without the Discovery restart env-setup fails with "providerName not deployed".
+
+## Providers search facet
+
+The Search "Providers" filter needs the `providers` entry in `queryPreferences.json`; check it is present, otherwise lottiefiles is not listed.
+
+## Risks
+
+- Info never validates existence: the oEmbed answers 200 for missing assets, so a link to a deleted animation still creates an object and the player shows its own error.
+- Titles are generic (`Lottie animation <file>`): the oEmbed has no title and a `.lottie` upload is a zip with no readable name.
+- The player always loops and autoplays (query params ignored), so the component has no loop/autoplay settings.
+
 ## Later
 
 LottieFiles page URLs (`lottiefiles.com/...`, `app.lottiefiles.com/...`) carry no uuid/file and need a resolver service.
