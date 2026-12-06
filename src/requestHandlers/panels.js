@@ -220,7 +220,7 @@ async function applePodcastsSearchHandler(request, reply) {
   }
   try {
     const t0 = Date.now();
-    const response = await axios.get(url, { headers: { Accept: 'application/json' } });
+    const response = await axios.get(url, { headers: { Accept: 'application/json' }, timeout: 10000 });
     console.log(`[applepodcasts-panel] search -> ${response.status} in ${Date.now() - t0}ms`);
     return reply.send(response.data);
   } catch (error) {
@@ -250,7 +250,8 @@ async function blueskySearchHandler(request, reply) {
       try {
         response = await axios.get(upstream, {
           params,
-          headers: { Authorization: `Bearer ${session.accessJwt}`, Accept: 'application/json' }
+          headers: { Authorization: `Bearer ${session.accessJwt}`, Accept: 'application/json' },
+          timeout: 10000
         });
         break;
       } catch (error) {
@@ -264,8 +265,10 @@ async function blueskySearchHandler(request, reply) {
     console.log(`[bluesky-panel] search -> ${response.status} in ${Date.now() - t0}ms`);
     return reply.send(response.data);
   } catch (error) {
-    const status = error.response?.status || 502;
-    console.error(`[bluesky-panel] search failed: HTTP ${status}`);
+    const upstreamStatus = error.response?.status || 502;
+    console.error(`[bluesky-panel] search failed: HTTP ${upstreamStatus}`);
+    // Never reflect upstream auth failures (our credentials/session) to the browser.
+    const status = upstreamStatus === 401 || upstreamStatus === 403 ? 502 : upstreamStatus;
     return reply.status(status).send({ error: 'Bluesky API error', status });
   }
 }

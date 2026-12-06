@@ -27,3 +27,8 @@ test('drops unknown params and arrays', () => {
   assert.strictEqual(u, 'https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&term=x&limit=20&country=us');
   assert.match(applePodcastsSearchUrl({ term: ['a', 'b'] }), /term=news/);
 });
+
+test('caps term length at 200 chars', () => {
+  const u = new URL(applePodcastsSearchUrl({ term: 'a'.repeat(500) }));
+  assert.strictEqual(u.searchParams.get('term').length, 200);
+});
