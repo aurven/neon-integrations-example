@@ -152,6 +152,12 @@ try {
   process.exit(1);
 }
 
+if (rebuild) {
+  // The image tag is fixed, so helm sees no spec change after a rebuild: force new pods.
+  step('Restarting deployment to pick up the rebuilt image');
+  must(run('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'rollout', 'restart', 'deployment/neon-integrations-example']), 'kubectl rollout restart');
+}
+
 step('Waiting for rollout');
 await new Promise((resolve) => {
   const p = spawn('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'rollout', 'status', 'deployment/neon-integrations-example', '--timeout=300s'], { stdio: 'inherit' });
