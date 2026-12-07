@@ -31,6 +31,7 @@ const GLOBAL_SERVICES = {
   facebook: { pageId: 'FACEBOOK_PAGE_ID', pageAccessToken: 'FACEBOOK_PAGE_ACCESS_TOKEN' },
   instagram: { accountId: 'INSTAGRAM_ACCOUNT_ID', accessToken: 'INSTAGRAM_ACCESS_TOKEN' },
   threads: { userId: 'THREADS_USER_ID', accessToken: 'THREADS_ACCESS_TOKEN' },
+  linkedin: { orgId: 'LINKEDIN_ORG_ID', accessToken: 'LINKEDIN_ACCESS_TOKEN' },
 };
 
 function fromEnvVars(map, envVars) {
