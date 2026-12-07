@@ -1,0 +1,32 @@
+[
+  {
+    "id": "newsroom",
+    "label": "Newsroom",
+    "description": "Neutral house style: clear, accurate, inviting.",
+    "instructions": "Write in a neutral, professional newsroom voice. Lead with the most important fact and stay accurate to the article. Keep the tone inviting without hype, and use emoji sparingly."
+  },
+  {
+    "id": "wire",
+    "label": "Wire",
+    "description": "Terse and factual, no emoji.",
+    "instructions": "Write like a news wire: terse, factual, present tense where possible. State who, what and where in the first sentence. No emoji, no exclamation marks, no rhetorical questions, and no opinion."
+  },
+  {
+    "id": "tabloid",
+    "label": "Tabloid",
+    "description": "Punchy hook that sparks curiosity; emoji welcome.",
+    "instructions": "Open with a punchy hook that creates curiosity without lying about the facts. Use short, energetic sentences and a teasing question or cliffhanger. Emoji are welcome, but never invent details that are not in the article."
+  },
+  {
+    "id": "explainer",
+    "label": "Explainer",
+    "description": "What happened, why it matters, what comes next.",
+    "instructions": "Structure the post as what happened, why it matters and what happens next, in plain language. Where the network allows, make it thread-friendly: short self-contained sentences or numbered points. Define any jargon in a few words."
+  },
+  {
+    "id": "genz",
+    "label": "Gen Z",
+    "description": "Casual, lowercase-friendly, emoji-rich.",
+    "instructions": "Write casually, like a friend sharing a link: lowercase is fine, short phrases, light slang that will not date badly. Use emoji freely. Stay truthful to the article and keep it free of cringe and clickbait lies."
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "_note": "Real /contents/search hit (GET /contents/nodes/{id} returns 405 on this Neon); trimmed, users removed.",
+  "nodeRef": "02ac-22340a945fbc-95be43aebc67-1000-n376069112141",
+  "familyRef": "02ac-22340a945fbc-95be43aebc67-1000",
+  "title": "First Wire Story",
+  "typeName": "article",
+  "publishInfos": {
+    "TheGlobe": {
+      "siteName": "TheGlobe",
+      "siteId": "4081-6ae2db5a299f-683d6269f078-2000",
+      "nodeFamilyRef": "02ac-22340a945fbc-95be43aebc67-1000",
+      "stageTs": "2026-12-01T15:38:33.236Z",
+      "liveFirstPublicationDate": "2026-12-01T15:38:33.236Z",
+      "lastModified": "2026-12-01T15:38:33.281Z",
+      "sitePrimaryParentPath": "/news/"
+    }
+  }
+}
