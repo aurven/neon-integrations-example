@@ -7,6 +7,7 @@ const defaultDeps = () => ({
   getArticleState: (...a) => require('../helpers/social/article.js').getArticleState(...a),
   delay: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
+const { isLivePublishInfos } = require('../helpers/social/article.js');
 const LIVE_ATTEMPTS = 3;
 const LIVE_DELAY_MS = 15000;
 let deps = defaultDeps();
@@ -57,8 +58,11 @@ async function handleWebhook(request, reply, { requireAuth }) {
     const publishedBy = (request.neonAuth && request.neonAuth.role) || 'webhook';
     const neon = deps.clientFor(env);
     Promise.resolve(context.run(env, async () => {
-      if (!(await waitUntilLive(neon, familyRef))) {
-        console.warn(`postSocialWebhook: ${familyRef} not live after ${LIVE_ATTEMPTS} checks, skipping`);
+      // The webhook model carries real-time publishInfos: trust them and skip the lagging search index.
+      const infos = neonModel && neonModel.publishInfos;
+      const live = infos ? isLivePublishInfos(infos) : await waitUntilLive(neon, familyRef);
+      if (!live) {
+        console.warn(`postSocialWebhook: ${familyRef} not live, skipping`);
         return;
       }
       // Liveness was just verified, so publishNetworks does not need to re-check it.

@@ -110,3 +110,30 @@ test('never live after 3 checks: logs and skips (both routes)', async () => {
     }
   } finally { console.warn = origWarn; }
 });
+
+test('model with publishInfos: live decided from it, search not consulted', async () => {
+  const calls = []; let searched = 0;
+  h._setDeps({ clientFor: () => ({}), getArticleState: async () => { searched++; return { live: false }; }, delay: async () => {}, publishNetworks: async (a) => { calls.push(a); } });
+  await h.postSocialWebhook(req({ body: { model: { data: { id: 'fam-1', publishInfos: { S: { liveTsVersion: 4 } } } } } }), fakeReply());
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(searched, 0);
+});
+
+test('model with staged-only publishInfos is skipped without search', async () => {
+  const calls = []; let searched = 0;
+  h._setDeps({ clientFor: () => ({}), getArticleState: async () => { searched++; return { live: true }; }, delay: async () => {}, publishNetworks: async (a) => { calls.push(a); } });
+  await h.postSocialWebhook(req({ body: { model: { data: { id: 'fam-1', publishInfos: { S: { stageTs: 1, liveTsVersion: -10 } } } } } }), fakeReply());
+  await tick();
+  assert.equal(calls.length, 0);
+  assert.equal(searched, 0);
+});
+
+test('model without publishInfos falls back to search-based waitUntilLive', async () => {
+  const calls = []; let searched = 0;
+  h._setDeps({ clientFor: () => ({}), getArticleState: async () => { searched++; return { live: true }; }, delay: async () => {}, publishNetworks: async (a) => { calls.push(a); } });
+  await h.postSocialWebhook(req(), fakeReply());
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(searched, 1);
+});

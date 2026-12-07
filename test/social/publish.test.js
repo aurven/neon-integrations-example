@@ -162,3 +162,12 @@ test('error text is trimmed to its first line', async () => {
   const { hook } = await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: d });
   assert.equal(hook.bluesky.error, 'first line');
 });
+
+test('assumeLive posts on a search-stale (not live) state; without it 409', async () => {
+  const calls = [];
+  const neon = fakeNeon({ draft: { bluesky: en('hi') } });
+  await assert.rejects(() => publishNetworks({ neon, familyRef: 'r', publishedBy: 'u', deps: deps(false, calls) }),
+    (e) => e.statusCode === 409);
+  const { hook } = await publishNetworks({ neon, familyRef: 'r2', publishedBy: 'u', assumeLive: true, deps: deps(false, calls) });
+  assert.equal(hook.bluesky.status, 'posted');
+});
