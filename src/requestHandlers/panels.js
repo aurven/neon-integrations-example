@@ -997,7 +997,6 @@ module.exports = {
   methodeApiProxyHandler,
   quickchartPanelHandler,
   articlePdfPanelHandler,
-  podcastPanelHandler,
   applePodcastsSearchHandler,
   blueskySearchHandler,
   generateArticlePdfHandler,
