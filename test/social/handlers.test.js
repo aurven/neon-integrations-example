@@ -44,6 +44,7 @@ test('401 without neonEnv', async () => {
   const reply = fakeReply();
   await h.getState(req({ neonEnv: null, query: { familyRef: 'x' } }), reply);
   assert.equal(reply.code, 401);
+  assert.deepEqual(reply.body, { error: 'No Neon environment' });
 });
 
 test('state reads article and metadata through the env client', async () => {
