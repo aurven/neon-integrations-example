@@ -198,3 +198,12 @@ test('metrics refresh passes force and envId through', async () => {
   await h.postMetricsRefresh(req({ body: { familyRef: 'f1' } }), fakeReply());
   assert.equal(seen.force, false);
 });
+
+test('publish passes assumeLive only when body.editorLive === true', async () => {
+  const seen = [];
+  h._setDeps({ clientFor: () => ({}), publishNetworks: async (a) => { seen.push(a.assumeLive); return { hook: {} }; } });
+  for (const editorLive of [true, 'true', undefined]) {
+    await h.postPublish(req({ body: { familyRef: 'f1', editorLive } }), fakeReply());
+  }
+  assert.deepEqual(seen, [true, false, false]);
+});

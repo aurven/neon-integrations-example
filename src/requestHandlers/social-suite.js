@@ -187,7 +187,7 @@ async function putDraft(request, reply) {
 }
 
 async function postPublish(request, reply) {
-  const { familyRef, networks } = request.body || {};
+  const { familyRef, networks, editorLive } = request.body || {};
   const ctx = guard(request, reply, familyRef);
   if (!ctx) return;
   if (networks && !(Array.isArray(networks) && networks.every(knownNetwork))) return fail(reply, 400, 'Unknown network');
@@ -195,7 +195,9 @@ async function postPublish(request, reply) {
     if (ctx.demo) return reply.send(demo.publish(ctx.env.id, networks, deps.now()));
     const auth = request.neonAuth || {};
     const { hook } = await deps.publishNetworks({
-      neon: ctx.neon, envId: ctx.env.id, familyRef, networks, publishedBy: auth.role || 'panel'
+      neon: ctx.neon, envId: ctx.env.id, familyRef, networks, publishedBy: auth.role || 'panel',
+      // POC trust: the editor (behind the Neon gateway session) reports live from its own publish infos; Neon's search index lags.
+      assumeLive: editorLive === true
     });
     track(ctx.env, familyRef);
     return reply.send({ hook });

@@ -24,6 +24,15 @@ function imageUrlFor(imageRef, base = '') {
   return imageRef ? `${String(base).replace(/\/+$/, '')}/neon/api/contents/nodes/${imageRef}/files/lowres` : null;
 }
 
+/**
+ * Live from Neon publish infos (search-index independent): any entry with a live publication date,
+ * live user or a positive liveTsVersion. A staged-only entry (stageTs set, liveTsVersion -10) is not live.
+ */
+function isLivePublishInfos(publishInfos) {
+  return Object.values(publishInfos || {}).some((i) => i && (
+    i.livePublicationDate || i.liveFirstPublicationDate || i.liveUserRef || Number(i.liveTsVersion) > 0));
+}
+
 // GET /contents/nodes/{id} answers 405 on Neon, so the node comes from a search on its ref.
 async function fetchNode(neon, familyRef) {
   const body = {
@@ -42,12 +51,12 @@ async function fetchNode(neon, familyRef) {
 async function getArticleState(neon, familyRef, { imageBase = '' } = {}) {
   const [node, xml] = await Promise.all([fetchNode(neon, familyRef), neon.getStoryXml(familyRef)]);
   const liveInfos = Object.values((node && node.publishInfos) || {})
-    .filter((i) => i && (i.liveFirstPublicationDate || i.liveUserRef));
+    .filter((i) => isLivePublishInfos({ i }));
   const url = liveInfos.map((i) => i.url || i.liveUrl || i.publicUrl).find(Boolean) || null;
   const { imageRef, ...article } = articleFromStoryXml(xml);
   article.imageRef = imageRef;
   article.imageUrl = imageUrlFor(imageRef, imageBase);
-  return { live: liveInfos.length > 0, url, article };
+  return { live: isLivePublishInfos((node && node.publishInfos) || {}), url, article };
 }
 
-module.exports = { articleFromStoryXml, getArticleState, imageUrlFor };
+module.exports = { articleFromStoryXml, getArticleState, isLivePublishInfos, imageUrlFor };
