@@ -1,6 +1,6 @@
 'use strict';
 const { NETWORKS } = require('./metadata.js');
-const VOICES = require('../../../config/social-voices.json');
+const VOICES = require('./voices.json');
 
 const SPEC = {
   bluesky: { displayName: 'Bluesky', maxLength: 300, requiresImage: false },
