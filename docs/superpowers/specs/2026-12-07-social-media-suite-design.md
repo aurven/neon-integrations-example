@@ -143,8 +143,10 @@ Logical shape:
 `socialMediaHook` — per network: `{ postId, url, publishedAt, publishedBy, simulated,
 status, error?, metrics: { at, likes, reposts, replies, views }[] }`.
 
-Storage (decided at review, mirrors Podcast): XML elements under
-`/ObjectMetadata/DistributionChannels/Social/{Draft,Hook}`, one child per network.
+Storage (decided at review, mirrors Podcast): XML under
+`/ObjectMetadata/DistributionChannels/Social/<Network>/{Draft,Hook}`, one child per
+network (`Bluesky, Twitter, Threads, Instagram, Facebook, Linkedin`); `Draft` and `Hook`
+hold the logical shape as JSON text.
 Added with the `neon-add-metadata` skill (DTD/.mt, objectpanel, queryPreferences if
 needed). NIEx gets `src/helpers/social/metadata.js` modelled on
 `src/helpers/podcast/metadata.js` (xmldom + xpath read/write).
@@ -191,18 +193,20 @@ for those networks is out of scope for phase 1.
 The panel uses the same gateway route (`/neon/api/demo-integration/*`) and API key
 setup as the other native panels; no new k8s config. `social-suite` is added to the
 auth model the same way existing native-panel APIs are. The old `social-publisher`
-panel is removed in this phase, so only one writer of the metadata exists.
+panel stays but writes a different field, so only one writer of `Social` exists.
 
 ### LinkedIn
 
 Simulated-only connector in phase 1 (env var names reserved, e.g. `LINKEDIN_ORG_ID`,
 `LINKEDIN_ACCESS_TOKEN`); no real API implementation.
 
-### Cleanup
+### Coexistence with existing panels (revised at planning)
 
-- Remove dead `src/panels/social-media-panel.hbs` and its handler.
-- Remove `social-publisher` iframe panel once `SocialSuite` is verified.
-- Update `RESTRICTED_PANELS`, services dashboard list, `docs/native-panels.md`.
+`docs/native-panels.md` ground rule: NIEx iframe panels stay as the prototyping track and
+are not removed. So `social-publisher` and the dead `social-media` v1 stay untouched.
+The suite uses its own routes (`/panels/social-suite/api/*`) and its own metadata
+(`DistributionChannels/Social`), so it never shares a writer with the old panel.
+Update the services dashboard list and `docs/native-panels.md`.
 
 ## Phase 2 — Text-to-video (outline)
 
