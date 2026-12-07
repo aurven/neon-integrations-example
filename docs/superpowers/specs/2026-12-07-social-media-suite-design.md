@@ -158,10 +158,23 @@ Podcast flow (read node → patch metadata XML → `updateNodeMetadata` with loc
 - Panel Save → new `PUT draft` endpoint in the NIEx contract.
 - Post now and metrics refresh → NIEx writes `Hook` directly.
 - On-publish webhook → keeps the `writeback` return path.
-- **First task is a spike**: confirm whether a native panel can instead write metadata
-  through the editor (avoiding a lock conflict with the user's own open session). If
-  it can, Save uses the editor path; Post now and metrics stay on the NIEx path. If the
-  NIEx path conflicts with the editor lock, Save must happen through the editor.
+
+**Spike outcome (2026-12-07):**
+- Search scope: `panels/commons/*` (NeonPanelEditor.ts, NeonPanelApi.ts, PanelTypes.ts), the
+  conf `AGENTS.md`, the synced `types/neon-uicomponents.d.ts` (lesechos-neon copy; demorc has
+  none yet), and all conf usages of the host context.
+- The only editor bridge is `window.eidosmedia.webclient.app.getCurrentDocumentContext()`
+  (undocumented). Methods seen in use: `activeObject.getInfo()`, `activeObject.getMetadataXML()`
+  (object panels), `activeDocument.getTextContent()`, `getXmlContent()`,
+  `insertObject(reference, options)`, `getCurrentUserInfo()`, `getObject()`.
+  There is no `setMetadata` / `updateMetadata` and no dirty-state or save-event API.
+- **Save path = NIEx PUT draft; panel re-reads state after the editor saves and shows a hint
+  when the editor has unsaved changes.** Manual check pending: does a NIEx write in the lock
+  owner context survive a later editor save? (The Podcast flow already retries in the lock
+  owner's update context; its comment warns the editor's stale copy may overwrite `<Podcast>`.)
+- Dirty state / save events: not detectable through any API found. The panel cannot know the
+  editor is dirty, so the hint is static ("Save the article first") plus a manual Refresh,
+  and a re-read on panel focus/reopen.
 
 ### Live detection and webhook (decided at review)
 
