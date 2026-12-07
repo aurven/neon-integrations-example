@@ -1,0 +1,75 @@
+'use strict';
+const { NETWORKS } = require('./metadata.js');
+const { validateDraft, composeText } = require('./networks.js');
+const { isPosted, appendMetrics } = require('./hook.js');
+const { simulatedPublish, simulatedMetrics } = require('../../connectors/simulated.js');
+
+const DEMO_URL = 'https://example.invalid/demo-article';
+const MAX_ENVS = 50;
+
+const article = {
+  title: 'City unveils plan to turn old rail yards into a public park',
+  summary: 'The council approved a ten-year project that will replace disused rail yards with green space, cycle paths and a market hall.',
+  body: 'The council approved on Monday a ten-year plan to convert the disused rail yards into a public park.\n\n'
+    + 'The project includes cycle paths, a covered market hall and 4,000 new trees. Work starts next spring.',
+  imageRef: null,
+  imageUrl: 'https://images.pexels.com/photos/1105019/pexels-photo-1105019.jpeg?auto=compress&cs=tinysrgb&w=800'
+};
+
+/** Canned article state: always live. */
+function state() {
+  return { live: true, url: DEMO_URL, article: { ...article } };
+}
+
+// env id -> { draft, hook }; in memory only.
+const store = new Map();
+function slot(envId) {
+  const key = String(envId || 'demo');
+  if (!store.has(key)) {
+    store.set(key, { draft: {}, hook: {} });
+    while (store.size > MAX_ENVS) store.delete(store.keys().next().value);
+  }
+  return store.get(key);
+}
+
+function snapshot(envId) {
+  const s = slot(envId);
+  return { draft: structuredClone(s.draft), hook: structuredClone(s.hook) };
+}
+
+function saveDraft(envId, draft) {
+  const s = slot(envId);
+  for (const [net, d] of Object.entries(draft || {})) {
+    if (d === null) delete s.draft[net]; else s.draft[net] = d;
+  }
+  return snapshot(envId);
+}
+
+/** Simulated publish for every enabled, not-yet-posted network. */
+function publish(envId, networks, now = new Date()) {
+  const s = slot(envId);
+  const wanted = networks && networks.length ? networks : NETWORKS;
+  for (const net of NETWORKS.filter((n) => wanted.includes(n) && s.draft[n] && s.draft[n].enabled && !isPosted(s.hook[n]))) {
+    const at = now.toISOString();
+    const { ok, errors } = validateDraft(net, s.draft[net], DEMO_URL);
+    if (!ok) { s.hook[net] = { status: 'error', error: errors.join(','), at }; continue; }
+    const res = simulatedPublish(net, composeText(net, s.draft[net], DEMO_URL), now);
+    s.hook[net] = {
+      status: 'posted', postId: res.postId, url: res.postUrl, publishedAt: res.publishedAt,
+      publishedBy: 'demo', simulated: true, metrics: []
+    };
+  }
+  return { hook: snapshot(envId).hook };
+}
+
+function refreshMetrics(envId, now = new Date()) {
+  const s = slot(envId);
+  for (const net of NETWORKS.filter((n) => isPosted(s.hook[n]))) {
+    s.hook[net] = appendMetrics(s.hook[net], simulatedMetrics(s.hook[net].postId, s.hook[net].publishedAt, now), now.toISOString());
+  }
+  return { hook: snapshot(envId).hook };
+}
+
+function reset() { store.clear(); }
+
+module.exports = { DEMO_URL, state, snapshot, saveDraft, publish, refreshMetrics, reset };

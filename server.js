@@ -191,6 +191,7 @@ fastify.get("/services", async function handler(request, reply) {
       { name: "Social Publisher API", endpoint: "ALL /panels/social-publisher/api/*", description: "Connector registry API: /{platform}/status, /{platform}/publish, /{platform}/metrics/{id}, /generate-post" },
       { name: "Family Audit Panel", endpoint: "GET /panels/family-audit", demoUrl: "/panels/family-audit?demo=true", description: "Vertical audit timeline for any Neon object — standard and advanced verbosity levels" },
       { name: "Podcast Panel API", endpoint: "GET /panels/podcast/api/status, POST /panels/podcast/api/regenerate", description: "Podcast job status and forced regeneration for the Transistor episode of an article (?demo=true for a simulated job)" },
+      { name: "Social Suite API", endpoint: "GET /panels/social-suite/api/{voices,networks,state}, POST .../{generate,regenerate,validate,publish,metrics/refresh}, PUT .../draft", description: "JSON API for the native Social Suite panel: AI drafts per network, draft save, publish (Bluesky live, others simulated) and metrics refresh (?demo=true for in-memory demo)" },
       { name: "Family Audit API Proxy", endpoint: "GET /panels/family-audit/api/events", description: "Proxy for Neon metrics family_audit API with familyRef authentication" }
     ],
     webhooks: [
@@ -476,6 +477,18 @@ fastify.get("/out/transistor/legacy", transistorHandlers.getTransistorHandler);
 fastify.post("/out/transistor/legacy", withInsecureEnvParam(transistorHandlers.postTransistorWebhookLegacy));
 fastify.get("/panels/podcast/api/status", transistorHandlers.getPodcastStatus);
 fastify.post("/panels/podcast/api/regenerate", transistorHandlers.postPodcastRegenerate);
+
+// Social Suite panel API
+const socialSuite = require("./src/requestHandlers/social-suite.js");
+fastify.get("/panels/social-suite/api/voices", socialSuite.getVoices);
+fastify.get("/panels/social-suite/api/networks", socialSuite.getNetworks);
+fastify.get("/panels/social-suite/api/state", socialSuite.getState);
+fastify.post("/panels/social-suite/api/generate", socialSuite.postGenerate);
+fastify.post("/panels/social-suite/api/regenerate", socialSuite.postRegenerate);
+fastify.post("/panels/social-suite/api/validate", socialSuite.postValidate);
+fastify.put("/panels/social-suite/api/draft", socialSuite.putDraft);
+fastify.post("/panels/social-suite/api/publish", socialSuite.postPublish);
+fastify.post("/panels/social-suite/api/metrics/refresh", socialSuite.postMetricsRefresh);
 
 // Sendgrid
 const neonExportHandlers = require("./src/requestHandlers/neon-export.js");
