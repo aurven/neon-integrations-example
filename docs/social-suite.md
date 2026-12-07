@@ -40,7 +40,9 @@ A background job refreshes metrics of tracked posts every 15 minutes.
 
 ## Live vs simulated
 
-A network is live only when its connector reports `getStatus().configured === true`; otherwise it is simulated and results carry `simulated:true` (shown with a "simulated" tag in the panel). Only Bluesky posts for real: it needs `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` in the NIEx environment. X, Threads, Instagram, Facebook are simulated connectors. LinkedIn is a stub, simulated only. Publishing is idempotent: only enabled (approved) drafts are posted and already posted networks are skipped, so republishing never duplicates a post.
+A network is live only when it is listed in `SOCIAL_LIVE_NETWORKS` (comma list, default `bluesky`) AND its connector reports `getStatus().configured === true`; otherwise it is simulated and results carry `simulated:true` (shown with a "simulated" tag in the panel). So even an environment that has X/Facebook keys never posts there unless that network is added to the list. Only Bluesky posts for real by default: it needs `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` in the NIEx environment. Demo mode (`?demo=true`) reports every network as simulated. X, Threads, Instagram, Facebook are simulated connectors. LinkedIn is a stub, simulated only. Publishing is idempotent: only enabled (approved) drafts are posted and already posted networks are skipped, so republishing never duplicates a post. Publish runs are serialised per article in-process, and posts are also remembered in memory for 24 h so a Hook that was not written (Neon error) or was overwritten by an editor save is restored instead of posting again (lost on restart).
+
+Metrics: the panel only reads state on load and refocus; the Refresh button posts `{familyRef, force:true}` to `metrics/refresh`. Without `force` (and in the 15-min background job) a network whose last snapshot is under 10 minutes old is skipped.
 
 ## Deployment (local k8s sandbox)
 
@@ -51,8 +53,9 @@ Which NIEx the Neon gateway route `/neon/api/demo-integration` targets is NOT de
 ## Known limits
 
 - Article URL may be `null` on the sandbox (Neon publish info has no URL), so posts have no article link.
+- The webhook first confirms the article is live (3 checks, 15 s apart) and skips it otherwise; the `/out/social/legacy` route behaves the same.
 - Webhook event "created" fires on the first publish only. For later changes use "Post now" in the panel.
-- Webhook registration is manual: re-run CONF `application/setup/example/webhooks/Webhooks.groovy` (hook `neonToSocialHook`, endpoint `/out/social`, site TheGlobe, writeback property `socialWebhook`) with `niexBaseUrl` set to a NIEx the sandbox can reach (the file default is the Render URL). Not applied by the build.
+- Webhook registration is manual: re-run CONF `application/setup/example/webhooks/Webhooks.groovy` (hook `neonToSocialHook`, endpoint `/out/social`, site TheGlobe, writeback off) with `niexBaseUrl` set to a NIEx the sandbox can reach (the file default is the Render URL). Not applied by the build.
 - The uicomponents pod builds CONF panels only at startup: after any CONF edit run `kubectl --context rancher-desktop rollout restart -n demorc deployment/demorc-uicomponents`.
 - Demo flag: `demoMode` in `panels/SocialSuite/SocialSettings.ts` (default `false`); set `true` for the demo flow, then restart uicomponents and hard-reload NeonApp.
 - The image URL is `/neon/api/contents/nodes/<ref>/files/lowres`, relative to the gateway; Instagram posting with a relative URL is a backend matter (simulated anyway).
@@ -89,6 +92,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | B3 | Make the X text 300 characters | Counter red, Approve disabled; fix it afterwards | |
 | B4 | Approve Bluesky and X, click "Save drafts", reload the panel | Approvals persist | |
 | B5 | Check cards | "Post now" not shown (article not live) | |
+| B5b | Editor-overwrite check, before the first live post: open the story in the editor, click "Post now" on a simulated network, then edit and save the story in the editor and reopen the panel | The Hook (Posted) is still shown. If it vanished, the in-memory record restores it on the next publish run, but note the result | |
 | B6 | Publish the story in Neon | | |
 | B7 | Within a minute, look at the panel | Bluesky card shows a real bsky.app link; X shows a simulated link | |
 | B8 | Republish the story | No duplicate Bluesky post (check the Bluesky profile) | |

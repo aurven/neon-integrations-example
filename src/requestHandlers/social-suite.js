@@ -38,7 +38,7 @@ async function refreshTracked() {
   const context = require('../helpers/neon-env/context.js');
   for (const { env, familyRef } of [...tracked.values()]) {
     try {
-      await context.run(env, () => deps.refreshMetrics({ neon: deps.clientFor(env), familyRef, now: deps.now() }));
+      await context.run(env, () => deps.refreshMetrics({ neon: deps.clientFor(env), envId: env.id, familyRef, now: deps.now() }));
     } catch (err) {
       console.warn(`[social-suite] background metrics refresh failed for ${familyRef}: ${err.message}`);
     }
@@ -55,6 +55,8 @@ function _resetForTest() {
 const isDemo = (request, familyRef) => String(request.query && request.query.demo) === 'true' || familyRef === 'demo';
 const knownNetwork = (n) => NETWORKS.includes(n);
 const fail = (reply, code, error) => reply.status(code).send({ error });
+const UPSTREAM_ERROR = 'Upstream error';
+const firstLine = (err) => String((err && err.message) || err).split('\n')[0];
 
 /** Common guard: authenticated; familyRef present; env present unless demo. Returns ctx or null (reply already sent). */
 function guard(request, reply, familyRef, { needRef = true } = {}) {
@@ -64,7 +66,13 @@ function guard(request, reply, familyRef, { needRef = true } = {}) {
   if (needRef && !familyRef) { fail(reply, 400, 'familyRef required'); return null; }
   if (!demoMode && !request.neonEnv) { fail(reply, 401, 'No Neon environment'); return null; }
   const env = request.neonEnv || { id: 'demo' };
-  return { demo: demoMode, env, neon: demoMode ? null : deps.clientFor(env) };
+  try {
+    return { demo: demoMode, env, neon: demoMode ? null : deps.clientFor(env) };
+  } catch (err) {
+    console.error('social-suite guard << ERROR:', firstLine(err));
+    fail(reply, 502, UPSTREAM_ERROR);
+    return null;
+  }
 }
 
 async function getVoices(request, reply) {
@@ -75,7 +83,9 @@ async function getVoices(request, reply) {
 async function getNetworks(request, reply) {
   if (!authenticate(request, reply).authenticated) return fail(reply, 401, 'Unauthorized');
   const registry = require('../connectors/connector-registry.js');
-  const modes = Object.fromEntries(registry.networkStatus().map((s) => [s.platform, s.mode]));
+  // Demo never posts for real: every network is simulated there.
+  const demoMode = isDemo(request, request.query && request.query.familyRef);
+  const modes = Object.fromEntries(registry.networkStatus().map((s) => [s.platform, demoMode ? 'simulated' : s.mode]));
   return reply.send({
     networks: NETWORKS.map((platform) => ({
       platform,
@@ -128,7 +138,7 @@ async function postGenerate(request, reply) {
     return reply.send({ drafts: result.drafts, errors: result.errors });
   } catch (err) {
     console.error('social-suite generate << ERROR:', err.message);
-    return fail(reply, 502, err.message);
+    return fail(reply, 502, UPSTREAM_ERROR);
   }
 }
 
@@ -140,11 +150,14 @@ async function postRegenerate(request, reply) {
   try {
     const { article, url } = await articleFor(ctx, familyRef);
     const { drafts, errors } = await deps.generateDrafts({ article, articleUrl: url, voiceId: voice, networks: [network], instruction });
-    if (!drafts[network]) return fail(reply, 502, errors[network] || 'Generation failed');
+    if (!drafts[network]) {
+      console.error('social-suite regenerate << ERROR:', errors[network] || 'Generation failed');
+      return fail(reply, 502, UPSTREAM_ERROR);
+    }
     return reply.send({ draft: drafts[network] });
   } catch (err) {
     console.error('social-suite regenerate << ERROR:', err.message);
-    return fail(reply, 502, err.message);
+    return fail(reply, 502, UPSTREAM_ERROR);
   }
 }
 
@@ -182,28 +195,28 @@ async function postPublish(request, reply) {
     if (ctx.demo) return reply.send(demo.publish(ctx.env.id, networks, deps.now()));
     const auth = request.neonAuth || {};
     const { hook } = await deps.publishNetworks({
-      neon: ctx.neon, familyRef, networks, publishedBy: auth.role || 'panel'
+      neon: ctx.neon, envId: ctx.env.id, familyRef, networks, publishedBy: auth.role || 'panel'
     });
     track(ctx.env, familyRef);
     return reply.send({ hook });
   } catch (err) {
-    if (err && err.message === 'ARTICLE_NOT_LIVE') return fail(reply, 409, 'ARTICLE_NOT_LIVE');
+    if (err && err.statusCode === 409) return fail(reply, 409, 'ARTICLE_NOT_LIVE');
     console.error('social-suite publish << ERROR:', err.message);
-    return fail(reply, 502, err.message);
+    return fail(reply, 502, UPSTREAM_ERROR);
   }
 }
 
 async function postMetricsRefresh(request, reply) {
-  const { familyRef } = request.body || {};
+  const { familyRef, force } = request.body || {};
   const ctx = guard(request, reply, familyRef);
   if (!ctx) return;
   try {
     if (ctx.demo) return reply.send(demo.refreshMetrics(ctx.env.id, deps.now()));
-    const { hook } = await deps.refreshMetrics({ neon: ctx.neon, familyRef, now: deps.now() });
+    const { hook } = await deps.refreshMetrics({ neon: ctx.neon, envId: ctx.env.id, familyRef, now: deps.now(), force: force === true });
     return reply.send({ hook });
   } catch (err) {
     console.error('social-suite metrics << ERROR:', err.message);
-    return fail(reply, 502, err.message);
+    return fail(reply, 502, UPSTREAM_ERROR);
   }
 }
 

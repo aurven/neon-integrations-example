@@ -59,3 +59,26 @@ test('metricsVia routes sim- ids to simulated and normalises live output', async
   const m = await registry.metricsVia('twitter', 'sim-twitter-abc', new Date().toISOString());
   assert.deepEqual(Object.keys(m).sort(), ['likes', 'replies', 'reposts', 'views']);
 });
+
+function withTwitterKeys(fn) {
+  const keys = ['TWITTER_API_KEY', 'TWITTER_API_SECRET', 'TWITTER_ACCESS_TOKEN', 'TWITTER_ACCESS_SECRET', 'SOCIAL_LIVE_NETWORKS'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys.slice(0, 4)) process.env[k] = 'x';
+  const restore = () => keys.forEach((k) => { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; });
+  return Promise.resolve().then(fn).finally(restore);
+}
+
+test('configured network outside SOCIAL_LIVE_NETWORKS stays simulated (default list is bluesky)', () => withTwitterKeys(async () => {
+  delete process.env.SOCIAL_LIVE_NETWORKS;
+  assert.equal(registry.networkStatus().find((s) => s.platform === 'twitter').mode, 'simulated');
+  const r = await registry.publishVia('twitter', 'hello');
+  assert.equal(r.simulated, true);
+  assert.match(r.postId, /^sim-twitter-/);
+}));
+
+test('SOCIAL_LIVE_NETWORKS opts a configured network into live', () => withTwitterKeys(async () => {
+  process.env.SOCIAL_LIVE_NETWORKS = 'bluesky, Twitter';
+  assert.equal(registry.networkStatus().find((s) => s.platform === 'twitter').mode, 'live');
+  process.env.SOCIAL_LIVE_NETWORKS = '';
+  assert.equal(registry.networkStatus().find((s) => s.platform === 'twitter').mode, 'simulated');
+}));

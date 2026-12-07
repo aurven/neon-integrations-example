@@ -107,8 +107,7 @@ function buildPrompt(platform, articleData, articleUrl, options = {}) {
 Article Information:
 - Title: ${title}
 - Abstract: ${abstract}
-- Content Preview: ${bodyPreview}
-- Article URL: ${articleUrl}
+- Content Preview: ${bodyPreview}${articleUrl ? `\n- Article URL: ${articleUrl}` : ''}
 
 Platform Guidelines:
 - Maximum Length: ${config.maxLength} characters
@@ -121,16 +120,16 @@ Task: Create an engaging social media post that:
 1. Captures the essence of the article
 2. Matches the ${platform} platform style and tone
 3. Includes relevant hashtags (3-5 for most platforms, more for Instagram)
-4. Includes the article URL ${articleUrl}
+4. ${articleUrl ? 'Do not include the URL; it is appended automatically.' : 'No article URL is available: do not include any link, URL or placeholder.'} Do not put hashtags in the text; return them only in the hashtags array.
 5. Stays within the character limit
 6. Uses appropriate emojis based on the emoji level
 7. Is engaging and encourages clicks
 
-${platform === 'instagram' ? 'Note: For Instagram, the URL should be mentioned but note that links in captions are not clickable. Users should check bio or story for the link.' : ''}
+${platform === 'instagram' ? 'Note: For Instagram, links in captions are not clickable.' : ''}
 
 Please respond with a JSON object in this exact format:
 {
-  "text": "The complete post text including emojis and URL",
+  "text": "The complete post text including emojis, without hashtags and without any URL",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "characterCount": 250
 }
@@ -473,5 +472,6 @@ module.exports = {
   validateContent,
   formatHashtags,
   extractArticleData,
+  buildPrompt,
   PLATFORM_CONFIGS
 };

@@ -32,3 +32,26 @@ test('unknown voice falls back to newsroom; instruction is passed through', asyn
   assert.equal(seen[0].instruction, 'shorter');
   assert.equal(out.drafts.bluesky.voice, 'newsroom');
 });
+
+const { buildPrompt } = require('../../src/helpers/social-media-helper.js');
+
+test('buildPrompt with no url never prints null and forbids links', () => {
+  const p = buildPrompt('bluesky', { title: 'T', abstract: 'A', body: 'B' }, null);
+  assert.equal(/null/i.test(p), false);
+  assert.match(p, /do not include any link/i);
+  assert.match(p, /do not put hashtags in the text/i);
+});
+
+test('buildPrompt with url forbids it in text (appended automatically)', () => {
+  const p = buildPrompt('bluesky', { title: 'T', body: 'B' }, 'https://x.test/a');
+  assert.match(p, /do not include the URL; it is appended automatically/i);
+  assert.equal(/Includes the article URL/i.test(p), false);
+});
+
+test('generateDrafts strips URLs from text and maps summary to abstract', async () => {
+  let seenArticle;
+  const generate = async (net, art) => { seenArticle = art; return { text: 'Hello https://evil.test/x world http://a.b', hashtags: [] }; };
+  const out = await generateDrafts({ article: { title: 'T', summary: 'S', body: 'B' }, articleUrl: null, voiceId: 'newsroom', networks: ['bluesky'] }, { generate });
+  assert.equal(out.drafts.bluesky.text, 'Hello world');
+  assert.equal(seenArticle.abstract, 'S');
+});
