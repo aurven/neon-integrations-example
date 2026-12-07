@@ -45,11 +45,11 @@ function recall(key, now) {
 
 const firstLine = (err) => String((err && err.message) || err).split('\n')[0];
 
-async function publishNetworks({ neon, envId = 'default', familyRef, networks, publishedBy, requireLive = true, deps = {} }) {
+async function publishNetworks({ neon, envId = 'default', familyRef, networks, publishedBy, requireLive = true, assumeLive = false, deps = {} }) {
   return withLock(`${envId}|${familyRef}`, async () => {
     const d = { ...defaultDeps(), ...deps };
     const state = await d.getArticleState(neon, familyRef);
-    if (requireLive && !state.live) {
+    if (requireLive && !assumeLive && !state.live) {
       throw Object.assign(new Error('ARTICLE_NOT_LIVE'), { statusCode: 409 });
     }
     const { draft, hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));

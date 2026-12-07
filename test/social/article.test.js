@@ -45,3 +45,15 @@ test('live false for draft fixture', async () => {
   assert.deepEqual([st.live, st.url], [false, null]);
   assert.deepEqual(await getArticleState(fakeNeon(null), REF).then((s) => s.live), false);
 });
+
+test('isLivePublishInfos', () => {
+  const { isLivePublishInfos } = require('../../src/helpers/social/article.js');
+  assert.equal(isLivePublishInfos(undefined), false);
+  assert.equal(isLivePublishInfos({}), false);
+  assert.equal(isLivePublishInfos({ A: { stageTs: 1, liveTsVersion: -10 } }), false);
+  assert.equal(isLivePublishInfos({ A: { livePublicationDate: 'd' } }), true);
+  assert.equal(isLivePublishInfos({ A: { liveFirstPublicationDate: 'd' } }), true);
+  assert.equal(isLivePublishInfos({ A: { liveUserRef: 'u' } }), true);
+  assert.equal(isLivePublishInfos({ A: { liveTsVersion: 3 } }), true);
+  assert.equal(isLivePublishInfos({ A: { liveTsVersion: -10 }, B: { liveTsVersion: '2' } }), true);
+});
