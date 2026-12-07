@@ -62,7 +62,7 @@ function guard(request, reply, familyRef, { needRef = true } = {}) {
   if (!auth.authenticated) { fail(reply, 401, 'Unauthorized'); return null; }
   const demoMode = isDemo(request, familyRef);
   if (needRef && !familyRef) { fail(reply, 400, 'familyRef required'); return null; }
-  if (!demoMode && !request.neonEnv) { fail(reply, 401, 'Unauthorized'); return null; }
+  if (!demoMode && !request.neonEnv) { fail(reply, 401, 'No Neon environment'); return null; }
   const env = request.neonEnv || { id: 'demo' };
   return { demo: demoMode, env, neon: demoMode ? null : deps.clientFor(env) };
 }
