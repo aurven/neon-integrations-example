@@ -1,8 +1,8 @@
 'use strict';
-const { test } = require('node:test');
+const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { publishNetworks, refreshMetrics } = require('../../src/helpers/social/publish.js');
-const { writeSocialMetadata } = require('../../src/helpers/social/metadata.js');
+const { writeSocialMetadata, readSocialMetadata } = require('../../src/helpers/social/metadata.js');
 
 const BASE = '<ObjectMetadata><DistributionChannels><Diffusion/></DistributionChannels></ObjectMetadata>';
 
@@ -90,4 +90,75 @@ test('refreshMetrics appends snapshots, skips failing networks, single write', a
   assert.equal(hook.bluesky.metrics.length, 1);
   assert.equal(hook.bluesky.metrics[0].views, 10);
   assert.equal(hook.twitter.metrics.length, 0);
+});
+
+// ---- fix wave: lock, posted ledger, metrics churn ----
+const { _resetForTest } = require('../../src/helpers/social/publish.js');
+beforeEach(() => _resetForTest());
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('concurrent publishNetworks calls post once', async () => {
+  const calls = [];
+  const neon = fakeNeon({ draft: { bluesky: en('hi') } });
+  const d = deps(true, calls);
+  const slow = d.publishVia;
+  d.publishVia = async (...a) => { await sleep(20); return slow(...a); };
+  const run = () => publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: d });
+  const [a, b] = await Promise.all([run(), run()]);
+  assert.deepEqual(calls, ['bluesky']);
+  assert.equal(a.hook.bluesky.postId, 'sim-bluesky');
+  assert.equal(b.hook.bluesky.postId, 'sim-bluesky');
+});
+
+test('write failure after a live post does not lose it: retry does not post again', async () => {
+  const calls = [];
+  const neon = fakeNeon({ draft: { bluesky: en('hi') } });
+  const realUpdate = neon.updateNodeMetadata;
+  let fail = true;
+  neon.updateNodeMetadata = async function (...a) { if (fail) throw new Error('neon 503'); return realUpdate.apply(this, a); };
+  const origErr = console.error; console.error = () => {};
+  let first;
+  try {
+    first = await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: deps(true, calls) });
+  } finally { console.error = origErr; }
+  assert.equal(first.hook.bluesky.status, 'posted');
+  fail = false;
+  const second = await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: deps(true, calls) });
+  assert.deepEqual(calls, ['bluesky']);
+  assert.equal(second.hook.bluesky.postId, 'sim-bluesky');
+  assert.equal(readSocialMetadata(neon.xml).hook.bluesky.status, 'posted'); // merged back into the metadata
+});
+
+test('hook lost by an editor save is restored from the ledger, not reposted', async () => {
+  const calls = [];
+  const neon = fakeNeon({ draft: { bluesky: en('hi') } });
+  await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: deps(true, calls) });
+  neon.xml = writeSocialMetadata(neon.xml, { hook: { bluesky: null } });
+  assert.equal(readSocialMetadata(neon.xml).hook.bluesky, undefined);
+  const out = await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: deps(true, calls) });
+  assert.deepEqual(calls, ['bluesky']);
+  assert.equal(out.hook.bluesky.status, 'posted');
+});
+
+test('refreshMetrics skips a network whose last snapshot is under 10 min old unless forced', async () => {
+  const now = new Date('2026-12-02T00:10:00Z');
+  const entry = { status: 'posted', postId: 'sim-b', publishedAt: '2026-12-01T00:00:00.000Z', metrics: [{ at: '2026-12-02T00:05:00.000Z', likes: 0, reposts: 0, replies: 0, views: 1 }] };
+  const neon = fakeNeon({ draft: {}, hook: { bluesky: entry } });
+  const r1 = await refreshMetrics({ neon, familyRef: 'r', now, deps: deps(true, []) });
+  assert.equal(neon.writes, 0);
+  assert.equal(r1.hook.bluesky.metrics.length, 1);
+  const r2 = await refreshMetrics({ neon, familyRef: 'r', now, force: true, deps: deps(true, []) });
+  assert.equal(neon.writes, 1);
+  assert.equal(r2.hook.bluesky.metrics.length, 2);
+  const r3 = await refreshMetrics({ neon, familyRef: 'r', now: new Date('2026-12-02T00:30:00Z'), deps: deps(true, []) });
+  assert.equal(r3.hook.bluesky.metrics.length, 3);
+});
+
+test('error text is trimmed to its first line', async () => {
+  const neon = fakeNeon({ draft: { bluesky: en('hi') } });
+  const d = deps(true, []);
+  d.publishVia = async () => { throw new Error('first line\nsecret detail'); };
+  const { hook } = await publishNetworks({ neon, envId: 'e', familyRef: 'r', publishedBy: 'u', deps: d });
+  assert.equal(hook.bluesky.error, 'first line');
 });

@@ -14,6 +14,7 @@ const req = (o = {}) => ({
   headers: {}, query: {}, body: { model: { data: { id: 'fam-1' } } }, neonEnv: ENV,
   neonAuth: { authenticated: true, role: 'admin' }, ...o,
 });
+const LIVE = { getArticleState: async () => ({ live: true }), delay: async () => {} };
 const tick = () => new Promise((r) => setImmediate(r));
 
 beforeEach(() => h._setDeps(null));
@@ -21,7 +22,7 @@ after(() => h._setDeps(null));
 
 test('publish event triggers social publish with familyRef', async () => {
   const calls = [];
-  h._setDeps({ clientFor: (env) => ({ env }), publishNetworks: async (a) => { calls.push(a); } });
+  h._setDeps({ clientFor: (env) => ({ env }), ...LIVE, publishNetworks: async (a) => { calls.push(a); } });
   const reply = fakeReply();
   await h.postSocialWebhook(req(), reply);
   await tick();
@@ -46,7 +47,7 @@ test('missing id returns 400 and does not publish', async () => {
 });
 
 test('social failure does not fail the webhook response', async () => {
-  h._setDeps({ clientFor: () => ({}), publishNetworks: async () => { throw new Error('boom'); } });
+  h._setDeps({ clientFor: () => ({}), ...LIVE, publishNetworks: async () => { throw new Error('boom'); } });
   const origErr = console.error; console.error = () => {};
   try {
     const reply = fakeReply();
@@ -58,7 +59,7 @@ test('social failure does not fail the webhook response', async () => {
 });
 
 test('unauthenticated is rejected unless legacy', async () => {
-  h._setDeps({ clientFor: () => ({}), publishNetworks: async () => {} });
+  h._setDeps({ clientFor: () => ({}), ...LIVE, publishNetworks: async () => {} });
   const r1 = fakeReply();
   await h.postSocialWebhook(req({ neonAuth: { authenticated: false } }), r1);
   assert.equal(r1.code, 401);
@@ -69,4 +70,43 @@ test('unauthenticated is rejected unless legacy', async () => {
 
 test('GET probe', async () => {
   assert.deepEqual(await h.getSocialWebhookHandler(), { status: 'success' });
+});
+
+const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
+
+test('waits for live: retries with delay and publishes once live', async () => {
+  const delays = []; let checks = 0; const calls = [];
+  h._setDeps({
+    clientFor: () => ({}),
+    getArticleState: async () => ({ live: ++checks >= 3 }),
+    delay: async (ms) => { delays.push(ms); },
+    publishNetworks: async (a) => { calls.push(a); }
+  });
+  await h.postSocialWebhook(req(), fakeReply());
+  await settle();
+  assert.equal(checks, 3);
+  assert.deepEqual(delays, [15000, 15000]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].envId, 'e1');
+});
+
+test('never live after 3 checks: logs and skips (both routes)', async () => {
+  const origWarn = console.warn; console.warn = () => {};
+  try {
+    for (const route of ['postSocialWebhook', 'postSocialWebhookLegacy']) {
+      let checks = 0; const calls = [];
+      h._setDeps({
+        clientFor: () => ({}),
+        getArticleState: async () => { checks++; return { live: false }; },
+        delay: async () => {},
+        publishNetworks: async (a) => { calls.push(a); }
+      });
+      const reply = fakeReply();
+      await h[route](req(), reply);
+      await settle();
+      assert.equal(reply.code, 200);
+      assert.equal(checks, 3, route);
+      assert.equal(calls.length, 0, route);
+    }
+  } finally { console.warn = origWarn; }
 });
