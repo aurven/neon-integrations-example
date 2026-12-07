@@ -4,6 +4,10 @@ const { validateDraft, composeText } = require('./networks.js');
 const { isPosted, appendMetrics } = require('./hook.js');
 const { updateSocial } = require('./neon-write.js');
 
+const METRICS_MIN_AGE_MS = 10 * 60 * 1000;
+const LEDGER_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_LEDGER = 2000;
+
 function defaultDeps() {
   const registry = require('../../connectors/connector-registry');
   return {
@@ -13,61 +17,117 @@ function defaultDeps() {
   };
 }
 
-async function publishNetworks({ neon, familyRef, networks, publishedBy, requireLive = true, deps = {} }) {
-  const d = { ...defaultDeps(), ...deps };
-  const state = await d.getArticleState(neon, familyRef);
-  if (requireLive && !state.live) {
-    throw Object.assign(new Error('ARTICLE_NOT_LIVE'), { statusCode: 409 });
-  }
-  const { draft, hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));
-  const wanted = networks && networks.length ? networks : NETWORKS;
-  const candidates = NETWORKS.filter((n) => wanted.includes(n) && draft[n] && draft[n].enabled && !isPosted(hook[n]));
-
-  const patch = {};
-  for (const net of candidates) {
-    const at = new Date().toISOString();
-    try {
-      const { ok, errors } = validateDraft(net, draft[net], state.url);
-      if (!ok) {
-        patch[net] = { status: 'error', error: errors.join(','), at };
-        continue;
-      }
-      const res = await d.publishVia(net, composeText(net, draft[net], state.url));
-      patch[net] = {
-        status: 'posted', postId: res.postId, url: res.postUrl, publishedAt: res.publishedAt,
-        publishedBy, simulated: !!res.simulated, metrics: []
-      };
-    } catch (err) {
-      patch[net] = { status: 'error', error: err.message, at };
-    }
-  }
-  if (!Object.keys(patch).length) return { hook };
-  const next = await updateSocial(neon, familyRef, () => ({ hook: patch }));
-  return { hook: next.hook };
+// In-process, per `${envId}|${familyRef}`: serialises publish/metrics runs so two triggers (webhook + Post now) cannot double-post.
+const locks = new Map();
+function withLock(key, fn) {
+  const prev = locks.get(key) || Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.catch(() => {});
+  locks.set(key, tail);
+  tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
 }
 
-async function refreshMetrics({ neon, familyRef, now = new Date(), deps = {} }) {
-  const d = { ...defaultDeps(), ...deps };
-  const at = now.toISOString();
-  const { hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));
-  const snapshots = {};
-  for (const net of NETWORKS.filter((n) => isPosted(hook[n]))) {
-    try {
-      snapshots[net] = await d.metricsVia(net, hook[net].postId, hook[net].publishedAt);
-    } catch (err) {
-      console.warn(`[social] metrics refresh failed for ${net}: ${err.message}`);
+// Recently posted `${envId}|${familyRef}|${net}` -> { entry, at }. Restores a Hook that was never written or was later
+// overwritten (e.g. by an editor save) so the same network is never posted twice. Lost on restart.
+const ledger = new Map();
+function remember(key, entry, now) {
+  ledger.delete(key);
+  ledger.set(key, { entry, at: now });
+  while (ledger.size > MAX_LEDGER) ledger.delete(ledger.keys().next().value);
+}
+function recall(key, now) {
+  const hit = ledger.get(key);
+  if (!hit) return null;
+  if (now - hit.at > LEDGER_TTL_MS) { ledger.delete(key); return null; }
+  return hit.entry;
+}
+
+const firstLine = (err) => String((err && err.message) || err).split('\n')[0];
+
+async function publishNetworks({ neon, envId = 'default', familyRef, networks, publishedBy, requireLive = true, deps = {} }) {
+  return withLock(`${envId}|${familyRef}`, async () => {
+    const d = { ...defaultDeps(), ...deps };
+    const state = await d.getArticleState(neon, familyRef);
+    if (requireLive && !state.live) {
+      throw Object.assign(new Error('ARTICLE_NOT_LIVE'), { statusCode: 409 });
     }
-  }
-  if (!Object.keys(snapshots).length) return { hook };
-  // Append onto the entries as they are at write time, in case the hook changed meanwhile.
-  const next = await updateSocial(neon, familyRef, (current) => {
+    const { draft, hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));
+    const wanted = networks && networks.length ? networks : NETWORKS;
+    const nowMs = Date.now();
     const patch = {};
-    for (const [net, snap] of Object.entries(snapshots)) {
-      if (isPosted(current.hook[net])) patch[net] = appendMetrics(current.hook[net], snap, at);
+    const effective = { ...hook };
+    // Posts the metadata lost: restore them from the ledger instead of posting again.
+    for (const net of NETWORKS) {
+      if (isPosted(hook[net])) continue;
+      const known = recall(`${envId}|${familyRef}|${net}`, nowMs);
+      if (known) { patch[net] = known; effective[net] = known; }
     }
-    return { hook: patch };
+    const candidates = NETWORKS.filter((n) => wanted.includes(n) && draft[n] && draft[n].enabled && !isPosted(effective[n]));
+
+    for (const net of candidates) {
+      const at = new Date().toISOString();
+      try {
+        const { ok, errors } = validateDraft(net, draft[net], state.url);
+        if (!ok) {
+          patch[net] = { status: 'error', error: errors.join(','), at };
+          continue;
+        }
+        const res = await d.publishVia(net, composeText(net, draft[net], state.url));
+        patch[net] = {
+          status: 'posted', postId: res.postId, url: res.postUrl, publishedAt: res.publishedAt,
+          publishedBy, simulated: !!res.simulated, metrics: []
+        };
+        remember(`${envId}|${familyRef}|${net}`, patch[net], Date.now());
+      } catch (err) {
+        patch[net] = { status: 'error', error: firstLine(err), at };
+      }
+    }
+    if (!Object.keys(patch).length) return { hook };
+    try {
+      const next = await updateSocial(neon, familyRef, () => ({ hook: patch }));
+      return { hook: next.hook };
+    } catch (err) {
+      const posted = Object.keys(patch).filter((n) => isPosted(patch[n]) && !isPosted(hook[n]));
+      if (!posted.length) throw err;
+      // The post is public but the Hook could not be saved: keep it in memory (ledger) and report it as posted.
+      console.error(`[social] POSTED but hook write failed for ${familyRef} (${posted.join(',')}): ${firstLine(err)}`);
+      return { hook: { ...hook, ...patch } };
+    }
   });
-  return { hook: next.hook };
 }
 
-module.exports = { publishNetworks, refreshMetrics };
+async function refreshMetrics({ neon, envId = 'default', familyRef, now = new Date(), force = false, deps = {} }) {
+  return withLock(`${envId}|${familyRef}`, async () => {
+    const d = { ...defaultDeps(), ...deps };
+    const at = now.toISOString();
+    const { hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));
+    const fresh = (entry) => {
+      const last = entry.metrics && entry.metrics[entry.metrics.length - 1];
+      const lastMs = last && Date.parse(last.at);
+      return Number.isFinite(lastMs) && now.getTime() - lastMs < METRICS_MIN_AGE_MS;
+    };
+    const snapshots = {};
+    for (const net of NETWORKS.filter((n) => isPosted(hook[n]) && (force || !fresh(hook[n])))) {
+      try {
+        snapshots[net] = await d.metricsVia(net, hook[net].postId, hook[net].publishedAt);
+      } catch (err) {
+        console.warn(`[social] metrics refresh failed for ${net}: ${firstLine(err)}`);
+      }
+    }
+    if (!Object.keys(snapshots).length) return { hook };
+    // Append onto the entries as they are at write time, in case the hook changed meanwhile.
+    const next = await updateSocial(neon, familyRef, (current) => {
+      const patch = {};
+      for (const [net, snap] of Object.entries(snapshots)) {
+        if (isPosted(current.hook[net])) patch[net] = appendMetrics(current.hook[net], snap, at);
+      }
+      return { hook: patch };
+    });
+    return { hook: next.hook };
+  });
+}
+
+function _resetForTest() { locks.clear(); ledger.clear(); }
+
+module.exports = { publishNetworks, refreshMetrics, _resetForTest };

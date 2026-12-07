@@ -99,7 +99,7 @@ test('regenerate returns draft, 502 on failure', async () => {
   reply = fakeReply();
   await h.postRegenerate(req({ query: { demo: 'true' }, body: { familyRef: 'demo', network: 'twitter' } }), reply);
   assert.equal(reply.code, 502);
-  assert.deepEqual(reply.body, { error: 'AI down' });
+  assert.deepEqual(reply.body, { error: 'Upstream error' });
 });
 
 test('validate composes text', async () => {
@@ -140,4 +140,61 @@ test('draft PUT goes through updateSocial and rejects unknown network', async ()
   await h.putDraft(req({ body: { familyRef: 'f', draft: { bluesky: { enabled: true, text: 'Saved' } } } }), reply);
   assert.equal(reply.code, 200);
   assert.equal(reply.body.draft.bluesky.text, 'Saved');
+});
+
+test('demo networks are all simulated', async () => {
+  const reply = fakeReply();
+  await h.getNetworks(req({ query: { demo: 'true' } }), reply);
+  assert.equal(reply.body.networks.length, 6);
+  for (const n of reply.body.networks) assert.equal(n.mode, 'simulated');
+});
+
+test('upstream failures answer a generic 502 body', async () => {
+  const origErr = console.error; console.error = () => {};
+  try {
+    h._setDeps({
+      clientFor: () => ({}),
+      getArticleState: async () => ({ live: true, url: null, article: {} }),
+      generateDrafts: async () => { throw new Error('secret provider detail'); },
+      publishNetworks: async () => { throw new Error('neon says: internal path /x'); },
+      refreshMetrics: async () => { throw new Error('metrics detail'); }
+    });
+    for (const [fn, body] of [['postGenerate', { familyRef: 'f1' }], ['postPublish', { familyRef: 'f1' }], ['postMetricsRefresh', { familyRef: 'f1' }]]) {
+      const reply = fakeReply();
+      await h[fn](req({ body }), reply);
+      assert.equal(reply.code, 502, fn);
+      assert.deepEqual(reply.body, { error: 'Upstream error' }, fn);
+    }
+  } finally { console.error = origErr; }
+});
+
+test('clientFor throwing in the guard answers 502, not an unhandled error', async () => {
+  const origErr = console.error; console.error = () => {};
+  try {
+    h._setDeps({ clientFor: () => { throw new Error('no creds'); } });
+    const reply = fakeReply();
+    await h.postPublish(req({ body: { familyRef: 'f1' } }), reply);
+    assert.equal(reply.code, 502);
+    assert.deepEqual(reply.body, { error: 'Upstream error' });
+  } finally { console.error = origErr; }
+});
+
+test('a non-409 error whose message is ARTICLE_NOT_LIVE is not treated as not-live', async () => {
+  const origErr = console.error; console.error = () => {};
+  try {
+    h._setDeps({ clientFor: () => ({}), publishNetworks: async () => { throw new Error('ARTICLE_NOT_LIVE'); } });
+    const reply = fakeReply();
+    await h.postPublish(req({ body: { familyRef: 'f1' } }), reply);
+    assert.equal(reply.code, 502);
+  } finally { console.error = origErr; }
+});
+
+test('metrics refresh passes force and envId through', async () => {
+  let seen;
+  h._setDeps({ clientFor: () => ({}), refreshMetrics: async (a) => { seen = a; return { hook: {} }; } });
+  await h.postMetricsRefresh(req({ body: { familyRef: 'f1', force: true } }), fakeReply());
+  assert.equal(seen.force, true);
+  assert.equal(seen.envId, 'e1');
+  await h.postMetricsRefresh(req({ body: { familyRef: 'f1' } }), fakeReply());
+  assert.equal(seen.force, false);
 });

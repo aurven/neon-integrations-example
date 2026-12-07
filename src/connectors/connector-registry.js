@@ -20,7 +20,12 @@ function getAllConnectors() {
   return Object.values(connectors);
 }
 
-const isLive = (connector) => connector.getStatus().configured === true;
+// Live only if the platform is in SOCIAL_LIVE_NETWORKS (comma list, default "bluesky") AND its connector is configured.
+function liveNetworks() {
+  const raw = process.env.SOCIAL_LIVE_NETWORKS;
+  return (raw === undefined ? 'bluesky' : raw).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+const isLive = (connector) => liveNetworks().includes(connector.platform) && connector.getStatus().configured === true;
 
 function networkStatus() {
   return getAllConnectors().map((c) => ({
