@@ -25,6 +25,7 @@ NIEx panels (`src/panels/*.hbs`, served under `/panels/*` and embedded in Neon a
 | article-pdf | Wave 2 | built (`panels/ArticlePdf`, "Article PDF (native)"). NIEx generates the PDF. 2026-12-04: 503 because NIEx on Render reads from NEAP demorc, which was down; NIEx can never read local-sandbox articles. Use Demo mode locally; real check on a deployed environment |
 | trello | Wave 3 | not started |
 | social-publisher | Wave 3 | not started |
+| social-suite | Phase 1 | built (`panels/SocialSuite`, "Social (native)"). Backend: `/panels/social-suite/api/*` + `/out/social` webhook. See docs/social-suite.md; runtime checks pending |
 | methode | Wave 3 | not started |
 | ga4-analytics | **Parked** | — |
 | smartocto | **Parked** | — |
