@@ -107,6 +107,10 @@ generic-chart:
       envFrom:
         - configMapRef:
             name: neon-integrations-example-config
+        # Third-party service keys (Bluesky, Pexels, Transistor, ...): created by the sandbox script from .env.
+        - secretRef:
+            name: neon-integrations-example-services
+            optional: true
       resources:
         requests: { cpu: 100m, memory: 256Mi }
         limits: { cpu: "1", memory: 512Mi }

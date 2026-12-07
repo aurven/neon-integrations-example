@@ -13,6 +13,7 @@ import { join } from 'node:path';
 export const NAMESPACE = 'neon-integrations-example';
 export const SECRETS_NAME = 'neon-integrations-example-secrets';
 export const ENVS_NAME = 'neon-integrations-example-envs';
+export const SERVICES_NAME = 'neon-integrations-example-services';
 
 export function parseEnvFile(text) {
   const out = {};
@@ -60,12 +61,33 @@ export function buildEnvironmentsJson(env, { envId, extApiKey, niexHost, appUrl 
   };
 }
 
-export function buildSecretManifests({ adminApiKey, boApiKey, userApiKey, environmentsJson }) {
+// Env var names of every third-party service in src/helpers/neon-env/services.js (GLOBAL_SERVICES), flattened.
+export function serviceEnvVarNames(services) {
+  const out = [];
+  const walk = (v) => {
+    if (typeof v === 'string') out.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(services);
+  return [...new Set(out)];
+}
+
+// Keeps the listed, non-empty variables from a parsed .env; Neon keys always come from .env.sandbox-<env>.
+export function pickServiceEnv(env, names) {
+  const out = {};
+  for (const n of names) if (!n.startsWith('NEON_') && env[n]) out[n] = env[n];
+  return out;
+}
+
+export function buildSecretManifests({ adminApiKey, boApiKey, userApiKey, environmentsJson, serviceEnv = {} }) {
   const labels = { 'app.kubernetes.io/name': NAMESPACE };
   const secret = (name, stringData) => ({ apiVersion: 'v1', kind: 'Secret', metadata: { name, namespace: NAMESPACE, labels }, type: 'Opaque', stringData });
   return [
     secret(SECRETS_NAME, { NEON_EXT_APIKEY: adminApiKey, NEON_BO_API_KEY: boApiKey, NEON_USER_API_KEY: userApiKey }),
     secret(ENVS_NAME, { 'neon-environments.json': JSON.stringify(environmentsJson) }),
+    // Third-party service keys (Bluesky, Pexels, Transistor, ...) from the repo .env; loaded with envFrom.
+    secret(SERVICES_NAME, serviceEnv),
   ];
 }
 

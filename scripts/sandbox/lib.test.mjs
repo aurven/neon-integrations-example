@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import * as yaml from 'js-yaml';
 import {
   validEnvId,
-  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, injectHostAliases, postRendererPluginYaml, checkPrereqs, neonHosts, withTempDir,
+  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, serviceEnvVarNames, pickServiceEnv, injectHostAliases, postRendererPluginYaml, checkPrereqs, neonHosts, withTempDir,
 } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
@@ -42,15 +42,34 @@ test('buildEnvironmentsJson loads through the registry loader', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('buildSecretManifests has the two Secrets of the chart contract', () => {
+test('buildSecretManifests has the three Secrets of the chart contract', () => {
   const m = buildSecretManifests({ adminApiKey: 'e', boApiKey: 'b', userApiKey: 'u', environmentsJson: { version: 1 } });
-  assert.equal(m.length, 2);
+  assert.equal(m.length, 3);
   assert.ok(m.every((s) => s.kind === 'Secret' && s.metadata.namespace === 'neon-integrations-example'));
   const byName = Object.fromEntries(m.map((s) => [s.metadata.name, s.stringData]));
-  assert.deepEqual(Object.keys(byName).sort(), ['neon-integrations-example-envs', 'neon-integrations-example-secrets']);
+  assert.deepEqual(Object.keys(byName).sort(), ['neon-integrations-example-envs', 'neon-integrations-example-secrets', 'neon-integrations-example-services']);
   assert.deepEqual(byName['neon-integrations-example-secrets'], { NEON_EXT_APIKEY: 'e', NEON_BO_API_KEY: 'b', NEON_USER_API_KEY: 'u' });
   assert.deepEqual(Object.keys(byName['neon-integrations-example-envs']), ['neon-environments.json']);
   assert.deepEqual(JSON.parse(byName['neon-integrations-example-envs']['neon-environments.json']), { version: 1 });
+});
+
+test('serviceEnvVarNames lists every third-party service variable, flattened', () => {
+  const names = serviceEnvVarNames({ a: { k: 'A_KEY', s: 'A_SECRET' }, b: { k: ['B_NEW', 'B_OLD'] }, c: { ids: { x: 'C_X' } } });
+  assert.deepEqual(names.sort(), ['A_KEY', 'A_SECRET', 'B_NEW', 'B_OLD', 'C_X']);
+});
+
+test('pickServiceEnv keeps only listed, non-empty variables and never Neon keys', () => {
+  const env = { BLUESKY_HANDLE: 'h', BLUESKY_APP_PASSWORD: 'p', PEXELS_APIKEY: '', NEON_BO_API_KEY: 'x', OTHER: 'y' };
+  assert.deepEqual(pickServiceEnv(env, ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD', 'PEXELS_APIKEY', 'NEON_BO_API_KEY']),
+    { BLUESKY_HANDLE: 'h', BLUESKY_APP_PASSWORD: 'p' });
+});
+
+test('buildSecretManifests adds the services Secret only when service env is given', () => {
+  const m = buildSecretManifests({ adminApiKey: 'e', boApiKey: 'b', userApiKey: 'u', environmentsJson: {}, serviceEnv: { BLUESKY_HANDLE: 'h' } });
+  const byName = Object.fromEntries(m.map((s) => [s.metadata.name, s.stringData]));
+  assert.deepEqual(byName['neon-integrations-example-services'], { BLUESKY_HANDLE: 'h' });
+  const none = buildSecretManifests({ adminApiKey: 'e', boApiKey: 'b', userApiKey: 'u', environmentsJson: {}, serviceEnv: {} });
+  assert.deepEqual(none.find((s) => s.metadata.name === 'neon-integrations-example-services').stringData, {});
 });
 
 const RENDERED = [

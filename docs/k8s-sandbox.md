@@ -36,6 +36,7 @@ For Neon environment `<env>` (for example `demorc`):
 | BO / app URL used by NIEx | `https://neon-bo-<env>.neon.test` / `https://neon-app-<env>.neon.test` |
 | Image | `neon-integrations-example:sandbox` (built locally, never pushed) |
 | Env file | `.env.sandbox-<env>` (repo root, mode 600, git-ignored) |
+| Service keys | Third-party keys (Bluesky, Pexels, Transistor, ...) are read from the repo `.env` (the same file as local dev): only variable names listed in `src/helpers/neon-env/services.js` are copied, into the Secret `neon-integrations-example-services` (loaded with `envFrom`, optional). Only their count is printed. |
 | Generated keys | `.sandbox-values/ext-apikey` (header `apikey`, bound to the env) and `.sandbox-values/admin-apikey`, mode 600 |
 
 ## How Neon calls reach the BO

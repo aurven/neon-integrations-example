@@ -17,8 +17,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import {
-  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir, postRendererPluginYaml,
+  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, serviceEnvVarNames, pickServiceEnv, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir, postRendererPluginYaml,
 } from './sandbox/lib.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,7 +130,12 @@ applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'Namespace', metadata: { nam
 
 step('Applying Secrets (server-side, via stdin)');
 const envsJson = buildEnvironmentsJson(env, { envId, extApiKey, niexHost, appUrl });
-const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KEY, userApiKey: env.NEON_USER_API_KEY, environmentsJson: envsJson });
+// Third-party service keys come from the repo .env (same file as local dev); only names in services.js are copied.
+const dotenvFile = join(root, '.env');
+const { GLOBAL_SERVICES } = createRequire(import.meta.url)('../src/helpers/neon-env/services.js');
+const serviceEnv = existsSync(dotenvFile) ? pickServiceEnv(parseEnvFile(readFileSync(dotenvFile, 'utf8')), serviceEnvVarNames(GLOBAL_SERVICES)) : {};
+step(`Service keys from .env: ${Object.keys(serviceEnv).length}` + (existsSync(dotenvFile) ? '' : ' (no .env found)'));
+const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KEY, userApiKey: env.NEON_USER_API_KEY, environmentsJson: envsJson, serviceEnv });
 applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets', SSA);
 // An earlier client-side apply left the stringData in this annotation; drop it (no-op when absent).
 run('kubectl', ['-n', NAMESPACE, 'annotate', 'secret', SECRETS_NAME, ENVS_NAME, 'kubectl.kubernetes.io/last-applied-configuration-', '--overwrite']);
@@ -152,9 +158,9 @@ try {
   process.exit(1);
 }
 
-if (rebuild) {
-  // The image tag is fixed, so helm sees no spec change after a rebuild: force new pods.
-  step('Restarting deployment to pick up the rebuilt image');
+{
+  // The image tag is fixed and Secrets are read only at pod start (envFrom), so helm often sees no spec change: always force new pods.
+  step('Restarting deployment to pick up the image and Secrets');
   must(run('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'rollout', 'restart', 'deployment/neon-integrations-example']), 'kubectl rollout restart');
 }
 
