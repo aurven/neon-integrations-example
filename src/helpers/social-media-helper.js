@@ -40,6 +40,13 @@ const PLATFORM_CONFIGS = {
     hashtagStyle: 'natural',
     urlPlacement: 'end'
   },
+  linkedin: {
+    maxLength: 3000,
+    tone: 'professional and insightful',
+    emojiLevel: 'low',
+    hashtagStyle: '3-5 relevant hashtags',
+    urlPlacement: 'end'
+  },
   bluesky: {
     maxLength: 300,
     tone: 'informative and community-focused',
@@ -86,7 +93,7 @@ function getOpenAIClient() {
  * @param {string} articleUrl - Article URL
  * @returns {string} Formatted prompt
  */
-function buildPrompt(platform, articleData, articleUrl) {
+function buildPrompt(platform, articleData, articleUrl, options = {}) {
   const config = PLATFORM_CONFIGS[platform];
   const title = articleData.title || articleData.name || 'Untitled Article';
   const abstract = articleData.abstract || articleData.description || '';
@@ -128,7 +135,7 @@ Please respond with a JSON object in this exact format:
   "characterCount": 250
 }
 
-Important: Make sure the total character count (text + hashtags) is under ${config.maxLength} characters.`;
+Important: Make sure the total character count (text + hashtags) is under ${config.maxLength} characters.${options.voiceInstructions ? `\n\nVoice and style:\n${options.voiceInstructions}` : ''}${options.instruction ? `\n\nAdditional instruction from the editor:\n${options.instruction}` : ''}`;
 }
 
 /**
@@ -146,12 +153,12 @@ async function generateWithClaude(platform, articleData, articleUrl, options = {
     throw new Error('Anthropic client not available');
   }
 
-  const prompt = buildPrompt(platform, articleData, articleUrl);
+  const prompt = buildPrompt(platform, articleData, articleUrl, options);
 
   console.log(`[Social Media Helper] Using Claude (Anthropic) for ${platform}`);
 
   const response = await anthropic.messages.create({
-    model: options.claudeModel || 'claude-3-5-sonnet-20241022',
+    model: options.claudeModel || 'claude-sonnet-5-5',
     max_tokens: options.maxTokens || 1024,
     temperature: options.temperature || 0.7,
     system: 'You are an expert social media content creator. Always respond with valid JSON only, no additional text or markdown formatting.',
@@ -187,7 +194,7 @@ async function generateWithOpenAI(platform, articleData, articleUrl, options = {
     throw new Error('OpenAI client not available');
   }
 
-  const prompt = buildPrompt(platform, articleData, articleUrl);
+  const prompt = buildPrompt(platform, articleData, articleUrl, options);
 
   console.log(`[Social Media Helper] Using OpenAI for ${platform}`);
 
