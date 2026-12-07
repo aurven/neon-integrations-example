@@ -1,0 +1,213 @@
+'use strict';
+const { authenticate } = require('../helpers/auth.js');
+const { NETWORKS, readSocialMetadata } = require('../helpers/social/metadata.js');
+const { RULES, composeText, validateDraft, listVoices } = require('../helpers/social/networks.js');
+const { updateSocial } = require('../helpers/social/neon-write.js');
+const demo = require('../helpers/social/demo.js');
+
+const REFRESH_MS = 15 * 60 * 1000;
+const MAX_TRACKED = 200;
+
+const defaultDeps = () => ({
+  clientFor: (env) => require('../helpers/neon-bo-api-v3.js').clientFor(env),
+  getArticleState: (...a) => require('../helpers/social/article.js').getArticleState(...a),
+  generateDrafts: (...a) => require('../helpers/social/generate.js').generateDrafts(...a),
+  publishNetworks: (...a) => require('../helpers/social/publish.js').publishNetworks(...a),
+  refreshMetrics: (...a) => require('../helpers/social/publish.js').refreshMetrics(...a),
+  now: () => new Date()
+});
+let deps = defaultDeps();
+function _setDeps(partial) { deps = partial ? { ...deps, ...partial } : defaultDeps(); }
+
+// Background metrics refresh: articles seen by state/publish, refreshed every 15 min. Lost on restart (only loses frequency).
+const tracked = new Map(); // `${envId}|${familyRef}` -> { env, familyRef }
+let timer = null;
+
+function track(env, familyRef) {
+  const key = `${env.id}|${familyRef}`;
+  tracked.delete(key);
+  tracked.set(key, { env, familyRef });
+  while (tracked.size > MAX_TRACKED) tracked.delete(tracked.keys().next().value);
+  if (!timer) {
+    timer = setInterval(refreshTracked, REFRESH_MS);
+    if (timer.unref) timer.unref();
+  }
+}
+
+async function refreshTracked() {
+  const context = require('../helpers/neon-env/context.js');
+  for (const { env, familyRef } of [...tracked.values()]) {
+    try {
+      await context.run(env, () => deps.refreshMetrics({ neon: deps.clientFor(env), familyRef, now: deps.now() }));
+    } catch (err) {
+      console.warn(`[social-suite] background metrics refresh failed for ${familyRef}: ${err.message}`);
+    }
+  }
+}
+
+function _resetForTest() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  tracked.clear();
+  demo.reset();
+}
+
+const isDemo = (request, familyRef) => String(request.query && request.query.demo) === 'true' || familyRef === 'demo';
+const knownNetwork = (n) => NETWORKS.includes(n);
+const fail = (reply, code, error) => reply.status(code).send({ error });
+
+/** Common guard: authenticated; familyRef present; env present unless demo. Returns ctx or null (reply already sent). */
+function guard(request, reply, familyRef, { needRef = true } = {}) {
+  const auth = authenticate(request, reply);
+  if (!auth.authenticated) { fail(reply, 401, 'Unauthorized'); return null; }
+  const demoMode = isDemo(request, familyRef);
+  if (needRef && !familyRef) { fail(reply, 400, 'familyRef required'); return null; }
+  if (!demoMode && !request.neonEnv) { fail(reply, 401, 'Unauthorized'); return null; }
+  const env = request.neonEnv || { id: 'demo' };
+  return { demo: demoMode, env, neon: demoMode ? null : deps.clientFor(env) };
+}
+
+async function getVoices(request, reply) {
+  if (!authenticate(request, reply).authenticated) return fail(reply, 401, 'Unauthorized');
+  return reply.send({ voices: listVoices() });
+}
+
+async function getNetworks(request, reply) {
+  if (!authenticate(request, reply).authenticated) return fail(reply, 401, 'Unauthorized');
+  const registry = require('../connectors/connector-registry.js');
+  const modes = Object.fromEntries(registry.networkStatus().map((s) => [s.platform, s.mode]));
+  return reply.send({
+    networks: NETWORKS.map((platform) => ({
+      platform,
+      displayName: RULES[platform].displayName,
+      mode: modes[platform] || 'simulated',
+      maxLength: RULES[platform].maxLength,
+      requiresImage: RULES[platform].requiresImage
+    }))
+  });
+}
+
+async function getState(request, reply) {
+  const familyRef = request.query && request.query.familyRef;
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  try {
+    if (ctx.demo) {
+      const s = demo.state();
+      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id) });
+    }
+    const [st, xml] = await Promise.all([
+      deps.getArticleState(ctx.neon, familyRef, { imageBase: '' }),
+      ctx.neon.getNodeMetadata(familyRef)
+    ]);
+    const { draft, hook } = readSocialMetadata(xml);
+    track(ctx.env, familyRef);
+    return reply.send({ live: st.live, url: st.url, article: { title: st.article.title, imageUrl: st.article.imageUrl }, draft, hook });
+  } catch (err) {
+    console.error('social-suite state << ERROR:', err.message);
+    return fail(reply, 502, 'Could not read article state');
+  }
+}
+
+async function articleFor(ctx, familyRef) {
+  if (ctx.demo) { const s = demo.state(); return { article: s.article, url: s.url }; }
+  const st = await deps.getArticleState(ctx.neon, familyRef, { imageBase: '' });
+  return { article: st.article, url: st.url };
+}
+
+async function postGenerate(request, reply) {
+  const { familyRef, voice, networks } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (networks && !(Array.isArray(networks) && networks.every(knownNetwork))) return fail(reply, 400, 'Unknown network');
+  try {
+    const { article, url } = await articleFor(ctx, familyRef);
+    const result = await deps.generateDrafts({
+      article, articleUrl: url, voiceId: voice, networks: networks && networks.length ? networks : NETWORKS
+    });
+    return reply.send({ drafts: result.drafts, errors: result.errors });
+  } catch (err) {
+    console.error('social-suite generate << ERROR:', err.message);
+    return fail(reply, 502, err.message);
+  }
+}
+
+async function postRegenerate(request, reply) {
+  const { familyRef, network, voice, instruction } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (!knownNetwork(network)) return fail(reply, 400, 'Unknown network');
+  try {
+    const { article, url } = await articleFor(ctx, familyRef);
+    const { drafts, errors } = await deps.generateDrafts({ article, articleUrl: url, voiceId: voice, networks: [network], instruction });
+    if (!drafts[network]) return fail(reply, 502, errors[network] || 'Generation failed');
+    return reply.send({ draft: drafts[network] });
+  } catch (err) {
+    console.error('social-suite regenerate << ERROR:', err.message);
+    return fail(reply, 502, err.message);
+  }
+}
+
+async function postValidate(request, reply) {
+  if (!authenticate(request, reply).authenticated) return fail(reply, 401, 'Unauthorized');
+  const { network, draft, familyRef } = request.body || {};
+  if (!knownNetwork(network)) return fail(reply, 400, 'Unknown network');
+  // The article URL, when the panel passes it, so length checks count the appended link.
+  const url = (request.body && request.body.url) || (familyRef === 'demo' ? demo.DEMO_URL : null);
+  const { ok, errors } = validateDraft(network, draft, url);
+  return reply.send({ ok, errors, composed: composeText(network, draft, url) });
+}
+
+async function putDraft(request, reply) {
+  const { familyRef, draft } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (!draft || typeof draft !== 'object' || !Object.keys(draft).every(knownNetwork)) return fail(reply, 400, 'Unknown network');
+  try {
+    if (ctx.demo) return reply.send(demo.saveDraft(ctx.env.id, draft));
+    const next = await updateSocial(ctx.neon, familyRef, () => ({ draft }));
+    return reply.send({ draft: next.draft, hook: next.hook });
+  } catch (err) {
+    console.error('social-suite draft << ERROR:', err.message);
+    return fail(reply, 502, 'Could not save draft');
+  }
+}
+
+async function postPublish(request, reply) {
+  const { familyRef, networks } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (networks && !(Array.isArray(networks) && networks.every(knownNetwork))) return fail(reply, 400, 'Unknown network');
+  try {
+    if (ctx.demo) return reply.send(demo.publish(ctx.env.id, networks, deps.now()));
+    const auth = request.neonAuth || {};
+    const { hook } = await deps.publishNetworks({
+      neon: ctx.neon, familyRef, networks, publishedBy: auth.role || 'panel'
+    });
+    track(ctx.env, familyRef);
+    return reply.send({ hook });
+  } catch (err) {
+    if (err && err.message === 'ARTICLE_NOT_LIVE') return fail(reply, 409, 'ARTICLE_NOT_LIVE');
+    console.error('social-suite publish << ERROR:', err.message);
+    return fail(reply, 502, err.message);
+  }
+}
+
+async function postMetricsRefresh(request, reply) {
+  const { familyRef } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  try {
+    if (ctx.demo) return reply.send(demo.refreshMetrics(ctx.env.id, deps.now()));
+    const { hook } = await deps.refreshMetrics({ neon: ctx.neon, familyRef, now: deps.now() });
+    return reply.send({ hook });
+  } catch (err) {
+    console.error('social-suite metrics << ERROR:', err.message);
+    return fail(reply, 502, err.message);
+  }
+}
+
+module.exports = {
+  getVoices, getNetworks, getState, postGenerate, postRegenerate, postValidate, putDraft, postPublish, postMetricsRefresh,
+  _setDeps, _resetForTest
+};
