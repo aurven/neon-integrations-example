@@ -50,6 +50,22 @@ Deployed 2026-12-07 with `npm run sandbox:up -- --neon demorc --rebuild`. The fi
 
 Which NIEx the Neon gateway route `/neon/api/demo-integration` targets is NOT defined in the CONF files (no match under the demorc conf; the route lives in Neon's own gateway/directory configuration) and could not be proven from the command line. The 2026-12-06 sandbox verification showed native panels working against the env-bound k8s key, which indicates the k8s NIEx. To confirm: with the panel open in NeonApp (demoMode true), run `kubectl --context rancher-desktop -n neon-integrations-example logs deploy/neon-integrations-example --tail=50` and look for `/panels/social-suite/api/` requests. If none appear, the route targets Render, which must be redeployed with this branch before the checks (not done: no Render deploy without the user's request).
 
+## How the webhook is registered on the sandbox
+
+Registered 2026-12-07 via the demorc env-setup job, not through `Webhooks.groovy`: that script also registers the methode, mailjet and transistor hooks, and points them all at Render.
+
+- Script: `application/setup/example/webhooks/SocialWebhook.groovy` in the demorc CONF (not in git). It registers only `neonToSocialHook`: endpoint `demoSocial`, event `created`, content type `article`, site `TheGlobe`, writeback off, `includeModel` on.
+- Wiring: `Example.groovy` runs it with `runScript("/webhooks/SocialWebhook.groovy")`, right after the commented-out `Webhooks.groovy` line. Backup of the original: `Example.groovy.bak-socialhook`.
+- URL: `http://neon-integrations-example.neon-integrations-example.svc.cluster.local:3000/out/social`. This is the NIEx Service inside the cluster: no gateway, no TLS.
+- API key: the env-setup job has neither `integrationEnvApikey` nor `NIEX_API_KEY`. The script therefore also reads a temporary `webhooks/.niex-apikey` file placed next to it, copied from the `neon-integrations-example-secrets` secret (`NEON_EXT_APIKEY`). The file was deleted after the run. Webhooks-cfg keeps the hook, so later env-setup runs without the file print "Social webhook skipped" and leave the hook in place.
+- Neon timeouts are short (connect 500 ms, read 1000 ms, `allowFailure=false`). `/out/social` replies 200 immediately and does the posting in the background.
+- To re-register (for example after a sandbox purge): put the key file back, rerun env-setup, then delete the file.
+- To check: the env-setup log shows `Updated webhook neonToSocialHook -> ... (active=true, syncState=ALIGNED)`. After a TheGlobe article's first publish, `kubectl --context rancher-desktop -n neon-integrations-example logs deploy/neon-integrations-example` shows `POST /out/social`.
+
+## Search index frozen (sandbox)
+
+OpenSearch measures the host Mac disk. Past 95% used it makes every index read-only (`cluster_block_exception ... flood-stage watermark` in the `demorc-repository-rest` log), so Neon search stops updating. Restarting pods does not help. Fix used on 2026-12-07: set absolute watermarks (low 15gb, high 10gb, flood stage 5gb, persistent), then clear `index.blocks.read_only_allow_delete`. Live status in the Social Suite no longer depends on search (commit 5c520bf).
+
 ## Known limits
 
 - Article URL may be `null` on the sandbox (Neon publish info has no URL), so posts have no article link.
