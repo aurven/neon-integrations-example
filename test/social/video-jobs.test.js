@@ -33,7 +33,7 @@ function makeDeps(over = {}) {
 
 async function run(args, mk = makeDeps()) {
     jobs.__setDepsForTest(mk.deps);
-    const { jobId } = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily', ...args });
+    const { jobId } = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily', ...args });
     mk.bind(() => jobs.getVideoJob(jobId));
     await jobs.waitForVideoJob(jobId);
     return { job: jobs.getVideoJob(jobId), mk };
@@ -45,7 +45,7 @@ test.after(() => jobs.__resetForTest());
 test('happy path: steps in order, folders, state written', async () => {
     const mk = makeDeps();
     jobs.__setDepsForTest(mk.deps);
-    const { jobId, existing } = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily' });
+    const { jobId, existing } = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily' });
     assert.equal(existing, false);
     mk.bind(() => jobs.getVideoJob(jobId));
     await jobs.waitForVideoJob(jobId);
@@ -73,7 +73,7 @@ test('happy path: steps in order, folders, state written', async () => {
 test('901-char script is rejected before ElevenLabs', () => {
     const mk = makeDeps();
     jobs.__setDepsForTest(mk.deps);
-    assert.throws(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: { ...VIDEO, script: 'a'.repeat(901) }, outletName: 'D' }),
+    assert.throws(() => jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'F1', video: { ...VIDEO, script: 'a'.repeat(901) }, outletName: 'D' }),
         (e) => e.code === 'INVALID_SCRIPT' && Array.isArray(e.problems) && e.problems.length > 0);
     assert.equal(mk.calls.voice, 0);
 });
@@ -83,8 +83,8 @@ test('same article while running returns the existing job', async () => {
     const gate = new Promise((r) => { release = r; });
     const mk = makeDeps({ synthesize: async () => { await gate; return { audio: Buffer.from('x'), alignment: ALIGNMENT }; } });
     jobs.__setDepsForTest(mk.deps);
-    const a = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: VIDEO, outletName: 'D' });
-    const b = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    const a = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    const b = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'F1', video: VIDEO, outletName: 'D' });
     assert.deepEqual(b, { jobId: a.jobId, existing: true });
     assert.equal(jobs.getVideoJobForArticle('e', 'F1').id, a.jobId);
     release();
@@ -96,12 +96,12 @@ test('third concurrent article gets BUSY', async () => {
     const gate = new Promise((r) => { release = r; });
     const mk = makeDeps({ synthesize: async () => { await gate; return { audio: Buffer.from('x'), alignment: ALIGNMENT }; } });
     jobs.__setDepsForTest(mk.deps);
-    const a = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'A', video: VIDEO, outletName: 'D' });
-    const b = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'B', video: VIDEO, outletName: 'D' });
-    assert.throws(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'C', video: VIDEO, outletName: 'D' }), (e) => e.code === 'BUSY');
+    const a = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'A', video: VIDEO, outletName: 'D' });
+    const b = jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'B', video: VIDEO, outletName: 'D' });
+    assert.throws(() => jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'C', video: VIDEO, outletName: 'D' }), (e) => e.code === 'BUSY');
     release();
     await Promise.all([jobs.waitForVideoJob(a.jobId), jobs.waitForVideoJob(b.jobId)]);
-    assert.doesNotThrow(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'C', video: VIDEO, outletName: 'D' }));
+    assert.doesNotThrow(() => jobs.startVideoJob({ neon: {}, env: { id: 'e' }, familyRef: 'C', video: VIDEO, outletName: 'D' }));
 });
 
 test('quota and render failures are readable, state gets failed, no unhandled rejection', async () => {
@@ -139,4 +139,34 @@ test('Video/Draft write failure keeps the job done and records writeError', asyn
     assert.equal(job.status, 'done');
     assert.ok(job.result.secureUrl);
     assert.equal(job.writeError, 'locked');
+});
+
+test('pipeline deps run inside the job env context even when started outside one', async () => {
+    const context = require('../../src/helpers/neon-env/context.js');
+    const seen = [];
+    const mk = makeDeps({
+        synthesize: async () => { seen.push(context.currentEnv()); return { audio: Buffer.from('x'), alignment: ALIGNMENT }; },
+        updateVideoState: async (n, r, mutate) => { seen.push(context.currentEnv()); return mutate(null); },
+    });
+    const env = { id: 'e', name: 'envE' };
+    jobs.__setDepsForTest(mk.deps);
+    assert.equal(context.currentEnv(), null);
+    const { jobId } = jobs.startVideoJob({ env, neon: {}, familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    await jobs.waitForVideoJob(jobId);
+    assert.deepEqual(seen, [env, env]);
+});
+
+test('while Video/Draft is being written the job is running/saving and still coalesces', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const mk = makeDeps({ updateVideoState: async (n, r, mutate) => { await gate; return mutate(null); } });
+    jobs.__setDepsForTest(mk.deps);
+    const a = jobs.startVideoJob({ env: { id: 'e' }, neon: {}, familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    for (let i = 0; i < 50 && jobs.getVideoJob(a.jobId).step !== 'saving'; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(jobs.getVideoJob(a.jobId).status, 'running');
+    assert.equal(jobs.getVideoJob(a.jobId).step, 'saving');
+    assert.deepEqual(jobs.startVideoJob({ env: { id: 'e' }, neon: {}, familyRef: 'F1', video: VIDEO, outletName: 'D' }), { jobId: a.jobId, existing: true });
+    release();
+    await jobs.waitForVideoJob(a.jobId);
+    assert.equal(jobs.getVideoJob(a.jobId).status, 'done');
 });
