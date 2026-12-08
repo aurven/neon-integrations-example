@@ -1,6 +1,6 @@
 # Video connectors (Social Suite phase 2 prep)
 
-Backend-only connectors for the article-to-vertical-video flow: Shotstack renders, Cloudinary hosts.
+Backend-only connectors for the article-to-vertical-video flow: Shotstack renders, Cloudinary hosts. How they are used (flow, endpoints, folders, limits): see "Phase 2: video" in `docs/social-suite.md`.
 Both read config via `serviceConfig()` (per-environment block, else global env vars) and are copied into the sandbox Secret by `sandbox:up` (registered in `src/helpers/neon-env/services.js`).
 
 ## Env
@@ -27,7 +27,7 @@ Audio uploads use `resourceType: 'video'`. Uploads are signed; the secret is nev
 
 - `buildVerticalEdit` does not trim to `durationSec` (only the title length uses it): the soundtrack length sets the real video duration.
 - Searching right after an upload can return 0 hits; callers should use the upload response instead.
-- Timeouts: 30 s for Shotstack calls and Cloudinary search/get/delete, 120 s for uploads (override with `deps.timeoutMs` / `deps.uploadTimeoutMs`). `waitForRender` retries up to 3 consecutive poll failures (network, timeout, 5xx); a 4xx fails immediately.
+- Timeouts: 30 s for Shotstack calls and Cloudinary search/get/delete, 120 s for uploads (override with `deps.timeoutMs` / `deps.uploadTimeoutMs`). `waitForRender` retries up to 3 consecutive poll failures (network, timeout, 5xx, and 429 rate limit); any other 4xx fails immediately. Between failed polls it backs off, waiting the poll interval times 2, then 4 (the counter resets after a good poll); `Retry-After` is not read.
 - `deleteResource(id, type, { invalidate: true })` also invalidates CDN copies.
 
 ## Live smoke
