@@ -3,8 +3,14 @@ const { DOMParser, XMLSerializer } = require('@xmldom/xmldom');
 const xpath = require('xpath');
 
 const SOCIAL_PATH = '/ObjectMetadata/DistributionChannels/Social';
-const NETWORKS = ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin'];
-const ELEMENT = { bluesky: 'Bluesky', twitter: 'Twitter', threads: 'Threads', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'Linkedin' };
+const TEXT_NETWORKS = ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin'];
+const VIDEO_NETWORKS = ['tiktok', 'youtubeshorts', 'reels', 'vimeo'];
+const NETWORKS = [...TEXT_NETWORKS, ...VIDEO_NETWORKS];
+const ELEMENT = {
+    bluesky: 'Bluesky', twitter: 'Twitter', threads: 'Threads', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'Linkedin',
+    tiktok: 'Tiktok', youtubeshorts: 'Youtubeshorts', reels: 'Reels', vimeo: 'Vimeo'
+};
+const VIDEO_ELEMENT = 'Video'; // shared video state (Draft only); must follow every network element in <Social>
 const KINDS = { draft: 'Draft', hook: 'Hook' }; // child order inside a network: Draft, Hook
 
 function parse(xml) {
@@ -74,7 +80,8 @@ function writeSocialMetadata(xml, patch = {}) {
                 const old = netNode && findChild(netNode, KINDS[kind]);
                 if (old) netNode.removeChild(old);
             } else {
-                netNode = netNode || ensureChild(social, netEl);
+                const later = NETWORKS.slice(NETWORKS.indexOf(net) + 1).map((n) => ELEMENT[n]).concat(VIDEO_ELEMENT);
+                netNode = netNode || ensureChild(social, netEl, later);
                 // Draft precedes Hook
                 const node = ensureChild(netNode, KINDS[kind], kind === 'draft' ? [KINDS.hook] : []);
                 while (node.firstChild) node.removeChild(node.firstChild);
@@ -87,4 +94,28 @@ function writeSocialMetadata(xml, patch = {}) {
     return new XMLSerializer().serializeToString(doc);
 }
 
-module.exports = { SOCIAL_PATH, NETWORKS, ELEMENT, readSocialMetadata, writeSocialMetadata };
+/** Read the shared video state JSON (Social/Video/Draft); null when absent or invalid. */
+function readVideoState(xml) {
+    const doc = parse(xml);
+    const node = xpath.select1(`${SOCIAL_PATH}/${VIDEO_ELEMENT}/Draft`, doc);
+    const text = node ? (node.textContent || '').trim() : '';
+    if (!text) return null;
+    try {
+        const value = JSON.parse(text);
+        return value && typeof value === 'object' ? value : null;
+    } catch (_) { return null; }
+}
+
+/** Write the shared video state; Video is always the last child of Social. */
+function writeVideoState(xml, state) {
+    const doc = parse(xml);
+    const channels = ensureChild(doc.documentElement, 'DistributionChannels', ['Diffusion']);
+    const social = ensureChild(channels, 'Social');
+    const video = ensureChild(social, VIDEO_ELEMENT);
+    const node = ensureChild(video, 'Draft');
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.appendChild(doc.createTextNode(JSON.stringify(state)));
+    return new XMLSerializer().serializeToString(doc);
+}
+
+module.exports = { SOCIAL_PATH, NETWORKS, TEXT_NETWORKS, VIDEO_NETWORKS, ELEMENT, readSocialMetadata, writeSocialMetadata, readVideoState, writeVideoState };

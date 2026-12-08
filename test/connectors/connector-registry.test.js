@@ -32,8 +32,8 @@ test('networkStatus marks unconfigured as simulated', () => {
   delete process.env.LINKEDIN_ACCESS_TOKEN;
   try {
     const status = registry.networkStatus();
-    assert.deepEqual(status.map((s) => s.platform), ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin']);
-    for (const s of status) {
+    assert.deepEqual(status.map((s) => s.platform), ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin', 'tiktok', 'youtubeshorts', 'reels', 'vimeo']);
+    for (const s of status.slice(0, 6)) {
       assert.equal(s.mode, registry.getConnector(s.platform).getStatus().configured ? 'live' : 'simulated');
     }
     assert.equal(status.find((s) => s.platform === 'linkedin').mode, 'simulated');

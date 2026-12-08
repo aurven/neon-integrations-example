@@ -12,7 +12,7 @@ function fakeReply() {
   return r;
 }
 const req = (o = {}) => ({ headers: {}, query: {}, body: {}, neonEnv: ENV, neonAuth: { authenticated: true, apikey: 'k', role: 'admin' }, ...o });
-const NETS = ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin'];
+const NETS = ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin', 'tiktok', 'youtubeshorts', 'reels', 'vimeo'];
 
 beforeEach(() => { h._resetForTest(); h._setDeps(null); });
 after(() => { h._resetForTest(); h._setDeps(null); });
@@ -24,12 +24,15 @@ test('voices lists five', async () => {
   assert.deepEqual(Object.keys(reply.body.voices[0]).sort(), ['description', 'id', 'label']);
 });
 
-test('networks returns six in order', async () => {
+test('networks returns all ten in order', async () => {
   const reply = fakeReply();
   await h.getNetworks(req(), reply);
   assert.deepEqual(reply.body.networks.map((n) => n.platform), NETS);
   assert.equal(reply.body.networks[3].requiresImage, true);
   assert.equal(reply.body.networks[0].maxLength, 300);
+  assert.equal(reply.body.networks[0].kind, 'text');
+  assert.equal(reply.body.networks[7].kind, 'video');
+  assert.equal(reply.body.networks[7].titleMaxLength, 100);
   for (const n of reply.body.networks) assert.ok(['live', 'simulated'].includes(n.mode));
 });
 
@@ -145,7 +148,7 @@ test('draft PUT goes through updateSocial and rejects unknown network', async ()
 test('demo networks are all simulated', async () => {
   const reply = fakeReply();
   await h.getNetworks(req({ query: { demo: 'true' } }), reply);
-  assert.equal(reply.body.networks.length, 6);
+  assert.equal(reply.body.networks.length, 10);
   for (const n of reply.body.networks) assert.equal(n.mode, 'simulated');
 });
 

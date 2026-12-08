@@ -47,6 +47,34 @@ const PLATFORM_CONFIGS = {
     hashtagStyle: '3-5 relevant hashtags',
     urlPlacement: 'end'
   },
+  tiktok: {
+    maxLength: 2200,
+    tone: 'punchy and conversational, a caption for a vertical video',
+    emojiLevel: 'moderate',
+    hashtagStyle: '3-5 trending hashtags',
+    urlPlacement: 'none'
+  },
+  youtubeshorts: {
+    maxLength: 5000,
+    tone: 'curious and informative, a description for a vertical video',
+    emojiLevel: 'light',
+    hashtagStyle: '2-3 hashtags',
+    urlPlacement: 'none'
+  },
+  reels: {
+    maxLength: 2200,
+    tone: 'engaging and visual, a caption for a vertical video',
+    emojiLevel: 'moderate',
+    hashtagStyle: '3-5 relevant hashtags',
+    urlPlacement: 'none'
+  },
+  vimeo: {
+    maxLength: 5000,
+    tone: 'polished and professional, a description for a vertical video',
+    emojiLevel: 'none',
+    hashtagStyle: 'minimal',
+    urlPlacement: 'none'
+  },
   bluesky: {
     maxLength: 300,
     tone: 'informative and community-focused',

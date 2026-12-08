@@ -93,7 +93,9 @@ async function getNetworks(request, reply) {
       displayName: RULES[platform].displayName,
       mode: modes[platform] || 'simulated',
       maxLength: RULES[platform].maxLength,
-      requiresImage: RULES[platform].requiresImage
+      requiresImage: RULES[platform].requiresImage,
+      kind: RULES[platform].kind,
+      titleMaxLength: RULES[platform].titleMaxLength || null
     }))
   });
 }
