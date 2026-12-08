@@ -111,7 +111,7 @@ async function getState(request, reply) {
   try {
     if (ctx.demo) {
       const s = demo.state();
-      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id), video: syncDemoVideo(ctx) });
+      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id), video: syncDemoVideo(ctx, familyRef) });
     }
     const [st, xml] = await Promise.all([
       deps.getArticleState(ctx.neon, familyRef, { imageBase: '' }),
@@ -276,10 +276,10 @@ async function saveVideo(ctx, familyRef, mutate) {
 }
 
 // Demo jobs never write state themselves: fold a finished demo job into the in-memory Video/Draft.
-function syncDemoVideo(ctx) {
+function syncDemoVideo(ctx, familyRef) {
   const video = demo.getVideo(ctx.env.id);
   if (!video || video.status !== 'rendering') return video;
-  const job = deps.getVideoJobForArticle(ctx.env.id, 'demo');
+  const job = deps.getVideoJobForArticle(ctx.env.id, familyRef);
   if (!job || job.status === 'running') return video;
   return demo.updateVideo(ctx.env.id, (prev) => (job.status === 'done'
     ? { ...prev, status: 'rendered', render: job.result, error: undefined }
@@ -291,9 +291,15 @@ const jobJson = (job) => (job ? {
   startedAt: job.startedAt, finishedAt: job.finishedAt, result: job.result
 } : null);
 
-const cleanVideoInput = (v) => ({
-  script: v.script, beats: v.beats, title: v.title
-});
+// Only the keys present; undefined would wipe saved fields.
+const cleanVideoInput = (v) => {
+  const out = {};
+  for (const k of ['script', 'beats', 'title']) if (v[k] !== undefined) out[k] = v[k];
+  return out;
+};
+const videoInputOk = (v) => (v.script === undefined || typeof v.script === 'string')
+  && (v.title === undefined || typeof v.title === 'string')
+  && (v.beats === undefined || Array.isArray(v.beats));
 
 async function postVideoScript(request, reply) {
   const { familyRef, voiceId } = request.body || {};
@@ -318,7 +324,7 @@ async function putVideoDraft(request, reply) {
   const { familyRef, video } = request.body || {};
   const ctx = guard(request, reply, familyRef);
   if (!ctx) return;
-  if (!video || typeof video !== 'object') return fail(reply, 400, 'video required');
+  if (!video || typeof video !== 'object' || !videoInputOk(video)) return fail(reply, 400, 'video required');
   try {
     const input = cleanVideoInput(video);
     const saved = await saveVideo(ctx, familyRef, (prev) => {
@@ -347,8 +353,12 @@ async function postVideoRender(request, reply) {
       started = deps.startVideoJob({
         env: ctx.env, neon: ctx.neon, familyRef, demo: ctx.demo,
         video: cleanVideoInput(saved),
-        // Shotstack fetches the image from the internet: a relative Neon rendition is of no use to it.
+        // Shotstack fetches the image from the internet: a relative Neon rendition is of no use to it,
+        // so the job copies it (imageRef) to Cloudinary. Absolute URLs (demo) are used as they are.
         imageUrl: /^https?:\/\//i.test((article && article.imageUrl) || '') ? article.imageUrl : null,
+        imageRef: (article && article.imageRef) || null,
+        // Written by the job itself before its pipeline starts, so it can never land after the job's final write.
+        initialPatch: ctx.demo ? undefined : { status: 'rendering', error: undefined },
         outletName: OUTLET_NAME
       });
     } catch (err) {
@@ -360,17 +370,9 @@ async function postVideoRender(request, reply) {
     console.error('social-suite video render << ERROR:', firstLine(err));
     return fail(reply, 502, UPSTREAM_ERROR);
   }
-  if (!started.existing) {
-    try {
-      await saveVideo(ctx, familyRef, (prev) => {
-        const next = { ...(prev || {}), status: 'rendering', jobId: started.jobId };
-        delete next.error;
-        return next;
-      });
-    } catch (err) {
-      // The job is already running; the status route still reports it. Only the 'rendering' marker is missing.
-      console.error('social-suite video render << could not mark rendering:', firstLine(err));
-    }
+  if (!started.existing && ctx.demo) {
+    // Demo jobs write no state; the in-memory marker has no concurrent writer.
+    demo.updateVideo(ctx.env.id, (prev) => { const next = { ...(prev || {}), status: 'rendering', jobId: started.jobId }; delete next.error; return next; });
   }
   return reply.send({ jobId: started.jobId, existing: started.existing });
 }
@@ -380,7 +382,7 @@ async function getVideoStatus(request, reply) {
   const ctx = guard(request, reply, familyRef);
   if (!ctx) return;
   try {
-    const video = ctx.demo ? syncDemoVideo(ctx) : await loadVideo(ctx, familyRef);
+    const video = ctx.demo ? syncDemoVideo(ctx, familyRef) : await loadVideo(ctx, familyRef);
     const job = deps.getVideoJobForArticle(ctx.env.id, familyRef);
     const lost = !!video && video.status === 'rendering' && !job;
     return reply.send({ job: jobJson(job), video, lost });

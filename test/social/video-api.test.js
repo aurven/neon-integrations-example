@@ -228,3 +228,44 @@ test('generate defaults to text networks and video drafts have title, voice and 
   await call('postGenerate', req({ neonEnv: null, query: { demo: 'true' }, body: { familyRef: 'demo' } }));
   assert.deepEqual(seen.networks, ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin']);
 });
+
+test('demo with another familyRef: status folds the finished job (not lost)', async () => {
+  h._setDeps({ clientFor: () => { throw new Error('no neon'); }, generateVideoScript: async () => ({ ...SCRIPT }), now: () => new Date() });
+  jobs.__setDepsForTest(jobDeps());
+  const q = { demo: 'true' };
+  await call('putVideoDraft', req({ neonEnv: null, query: q, body: { familyRef: 'X', video: SCRIPT } }));
+  const r = await call('postVideoRender', req({ neonEnv: null, query: q, body: { familyRef: 'X' } }));
+  await jobs.waitForVideoJob(r.body.jobId);
+  const s = await call('getVideoStatus', req({ neonEnv: null, query: { demo: 'true', familyRef: 'X' } }));
+  assert.equal(s.body.video.status, 'rendered');
+  assert.equal(s.body.lost, false);
+});
+
+test('PUT video/draft with only a title keeps the saved script; wrong types give 400', async () => {
+  const m = neonMock();
+  h._setDeps(baseDeps(m));
+  await call('putVideoDraft', req({ body: { familyRef: 'F1', video: SCRIPT } }));
+  const r = await call('putVideoDraft', req({ body: { familyRef: 'F1', video: { title: 'New' } } }));
+  assert.equal(r.code, 200);
+  assert.equal(r.body.video.script, 'Hello world.');
+  assert.equal(r.body.video.title, 'New');
+  assert.equal(r.body.video.beats.length, 3);
+  for (const video of [{ script: 5 }, { beats: 'x' }, { title: [] }]) {
+    assert.equal((await call('putVideoDraft', req({ body: { familyRef: 'F1', video } }))).code, 400);
+  }
+});
+
+test('render passes imageRef and no relative imageUrl; the job writes the rendering marker', async () => {
+  const m = neonMock();
+  let seen;
+  h._setDeps(baseDeps(m, {
+    getArticleState: async () => ({ live: true, url: null, article: { title: 'T', imageRef: 'IMG1', imageUrl: '/neon/api/x' } }),
+    startVideoJob: (a) => { seen = a; return { jobId: 'vid-1', existing: false }; }
+  }));
+  await call('putVideoDraft', req({ body: { familyRef: 'F1', video: SCRIPT } }));
+  await call('postVideoRender', req({ body: { familyRef: 'F1' } }));
+  assert.equal(seen.imageRef, 'IMG1');
+  assert.equal(seen.imageUrl, null);
+  assert.equal(seen.initialPatch.status, 'rendering');
+  assert.equal(readVideoState(m.xml).status, 'scripted'); // route itself no longer writes it
+});
