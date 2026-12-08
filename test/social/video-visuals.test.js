@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { pickVisuals, pickFile } = require('../../src/helpers/social/video-visuals.js');
 const { CARD_SEC } = require('../../src/connectors/shotstack-connector.js');
 
-const vid = (id, files) => ({ id, duration: 10, video_files: files });
+const vid = (id, files) => ({ id, duration: 120, video_files: files });
 const f = (link, width, height, file_type = 'video/mp4') => ({ link, width, height, file_type });
 const beats = [
   { text: 'a', keywords: ['rome metro', 'train'] },
@@ -85,4 +85,23 @@ test('default searchVideos url-encodes the query', async () => {
   try { await pickVisuals({ imageUrl: 'x', beats: [{ text: 'a', keywords: ['rome & metro'] }], durationSec: 30 }); }
   finally { pexels.getVideos = orig; }
   assert.deepEqual(seen, ['rome%20%26%20metro']);
+});
+
+test('a clip shorter than its segment is repeated back to back, gapless, each entry <= clip duration', async () => {
+  const searchVideos = async () => ({ videos: [{ id: 1, duration: 10, video_files: [f('https://v/1.mp4', 1080, 1920)] }] });
+  const out = await pickVisuals({ beats: beats.slice(0, 1), durationSec: 45 }, { searchVideos });
+  assert.ok(out.length >= 4);
+  assert.ok(out.every((o) => o.type === 'video' && o.src === 'https://v/1.mp4' && o.length <= 10 && o.length > 0));
+  noGaps(out, 45);
+});
+
+test('a longer candidate is preferred over a shorter one for the same beat', async () => {
+  const searchVideos = async () => ({
+    videos: [
+      { id: 1, duration: 8, video_files: [f('https://v/short.mp4', 1080, 1920)] },
+      { id: 2, duration: 60, video_files: [f('https://v/long.mp4', 1080, 1920)] },
+    ],
+  });
+  const out = await pickVisuals({ beats: beats.slice(0, 1), durationSec: 45 }, { searchVideos });
+  assert.deepEqual(out.map((o) => o.src), ['https://v/long.mp4']);
 });
