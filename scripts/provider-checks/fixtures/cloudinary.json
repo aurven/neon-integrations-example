@@ -1,0 +1,148 @@
+{
+  "note": "Cloudinary image and video delivery URLs (cloud em-neon, fixed by the built-in Neon cloudinary provider route). Used by check-url-patterns.mjs.",
+  "providers": {
+    "cloudinaryimage": {
+      "domain": "res.cloudinary.com"
+    },
+    "cloudinaryvideo": {
+      "domain": "res.cloudinary.com"
+    }
+  },
+  "cases": [
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/v1779181887/main-sample.png",
+      "type": "cloudinaryimage",
+      "groups": {
+        "version": "1779181887",
+        "publicId": "main-sample",
+        "name": "main-sample",
+        "ext": "png"
+      },
+      "externalRef": "cloudinary-image-main-sample"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/main-sample.png",
+      "type": "cloudinaryimage",
+      "groups": {
+        "publicId": "main-sample",
+        "ext": "png"
+      },
+      "externalRef": "cloudinary-image-main-sample"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/v1/folder/my.photo.webp",
+      "type": "cloudinaryimage",
+      "groups": {
+        "publicId": "folder/my.photo",
+        "name": "my.photo",
+        "ext": "webp"
+      },
+      "externalRef": "cloudinary-image-folder/my.photo"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/v1779182006/small_pnwasg_poster.jpg",
+      "type": "cloudinaryimage",
+      "groups": {
+        "publicId": "small_pnwasg_poster"
+      },
+      "externalRef": "cloudinary-image-small_pnwasg_poster"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/v1727105083/small_pnwasg.mp4",
+      "type": "cloudinaryvideo",
+      "groups": {
+        "version": "1727105083",
+        "publicId": "small_pnwasg",
+        "name": "small_pnwasg",
+        "ext": "mp4"
+      },
+      "externalRef": "cloudinary-video-small_pnwasg"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/v1706865278/samples/cld-sample-video.mp4",
+      "type": "cloudinaryvideo",
+      "groups": {
+        "version": "1706865278",
+        "publicId": "samples/cld-sample-video",
+        "name": "cld-sample-video",
+        "ext": "mp4"
+      },
+      "externalRef": "cloudinary-video-samples/cld-sample-video"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/c_fill,w_300/samples/cld-sample-video.mp4",
+      "type": "cloudinaryvideo",
+      "groups": {
+        "publicId": "samples/cld-sample-video",
+        "ext": "mp4"
+      },
+      "externalRef": "cloudinary-video-samples/cld-sample-video"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/samples/cld-sample-video",
+      "type": "cloudinaryvideo",
+      "groups": {
+        "publicId": "samples/cld-sample-video",
+        "name": "cld-sample-video"
+      },
+      "externalRef": "cloudinary-video-samples/cld-sample-video"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/v1/clip.webm",
+      "type": "cloudinaryvideo",
+      "groups": {
+        "publicId": "clip",
+        "ext": "webm"
+      },
+      "externalRef": "cloudinary-video-clip"
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/video/upload/so_0,w_480,c_fill/samples/cld-sample-video.jpg",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/v1/folder/file.pdf",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/v1/folder/file",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/raw/upload/v1/folder/file.txt",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/other-cloud/image/upload/v1/main-sample.png",
+      "type": null
+    },
+    {
+      "url": "http://res.cloudinary.com/em-neon/image/upload/v1/main-sample.png",
+      "type": null
+    },
+    {
+      "url": "https://example.com/em-neon/image/upload/v1/main-sample.png",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/c_fill,w_300/v1706865307/cld-sample-5.jpg",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/f_auto/q_auto/w_800/samples/animals/cat.jpg?_a=x",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/w_300/cld-sample-5.jpg",
+      "type": null
+    },
+    {
+      "url": "https://res.cloudinary.com/em-neon/image/upload/samples/animals/cat.jpg",
+      "type": "cloudinaryimage",
+      "groups": {
+        "publicId": "samples/animals/cat"
+      },
+      "externalRef": "cloudinary-image-samples/animals/cat"
+    }
+  ]
+}
