@@ -8,6 +8,7 @@ const { serviceConfig } = require('../helpers/neon-env');
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_POLL_FAILURES = 3;
+const CARD_SEC = 2.5; // title card at 0 and end card at durationSec - CARD_SEC
 const DEFAULT_BASE = 'https://api.shotstack.io/edit/stage';
 
 function normaliseBaseUrl(raw) {
@@ -73,10 +74,10 @@ async function waitForRender(id, { intervalMs = 5000, timeoutMs = 300000, deps =
       r = await getRender(id, deps);
       failures = 0;
     } catch (e) {
-      // 4xx is permanent; network errors, timeouts and 5xx are retried up to MAX_POLL_FAILURES in a row.
-      if ((e.status >= 400 && e.status < 500) || ++failures >= MAX_POLL_FAILURES) throw e;
+      // 4xx is permanent except 429; network errors, timeouts, 429 and 5xx are retried up to MAX_POLL_FAILURES in a row.
+      if ((e.status >= 400 && e.status < 500 && e.status !== 429) || ++failures >= MAX_POLL_FAILURES) throw e;
       if (now() - start >= timeoutMs) throw new Error(`Shotstack render ${id} timed out after ${timeoutMs}ms (poll error: ${e.message})`);
-      await sleep(intervalMs);
+      await sleep(intervalMs * 2 ** failures); // 2x, 4x... per consecutive failure; resets on success
       continue;
     }
     if (r.status === 'done') return r;
@@ -90,10 +91,11 @@ async function waitForRender(id, { intervalMs = 5000, timeoutMs = 300000, deps =
  * Pure: build a Shotstack edit for a 1080x1920 9:16 mp4.
  * clips: [{ type:'image'|'video', src, start, length }], captions: [{ text, start, length }].
  */
-function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], title } = {}) {
+function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], title, titleCard, endCard } = {}) {
+  const r3 = (n) => Math.round(n * 1000) / 1000;
   const visual = clips.map((c) => {
     const asset = c.type === 'video' ? { type: 'video', src: c.src, volume: 0 } : { type: 'image', src: c.src };
-    const clip = { asset, start: c.start, length: c.length, fit: 'cover' };
+    const clip = { asset, start: r3(c.start), length: r3(c.length), fit: 'cover' };
     if (c.type !== 'video') clip.effect = 'zoomIn';
     return clip;
   });
@@ -101,12 +103,12 @@ function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], t
     asset: {
       type: 'html',
       html: `<p>${escapeHtml(c.text)}</p>`,
-      css: 'p { font-family: "Open Sans"; font-size: 54px; font-weight: 700; color: #ffffff; text-align: center; text-shadow: 0 2px 6px #000000; }',
+      css: 'p { font-family: "Open Sans"; font-size: 54px; font-weight: 700; color: #ffffff; text-align: center; -webkit-text-stroke: 3px #000000; paint-order: stroke fill; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 8px #000; }',
       width: 920,
       height: 360,
     },
-    start: c.start,
-    length: c.length,
+    start: r3(c.start),
+    length: r3(c.length),
     position: 'bottom',
     offset: { y: 0.12 },
   }));
@@ -126,10 +128,16 @@ function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], t
       offset: { y: -0.1 },
     });
   }
+  const cards = [];
+  if (titleCard && titleCard.text) cards.push(cardClip(0, `<p class="t">${escapeHtml(titleCard.text)}</p>`));
+  if (endCard && endCard.text) {
+    const sub = endCard.subtext ? `<p class="s">${escapeHtml(endCard.subtext)}</p>` : '';
+    cards.push(cardClip(r3(Math.max(0, durationSec - CARD_SEC)), `<p class="t">${escapeHtml(endCard.text)}</p>${sub}`));
+  }
   const timeline = {
     background: '#000000',
-    // First track renders on top: captions, then visuals.
-    tracks: [{ clips: captionClips }, { clips: visual }],
+    // First track renders on top: captions, then cards, then visuals.
+    tracks: [{ clips: captionClips }, ...(cards.length ? [{ clips: cards }] : []), { clips: visual }],
   };
   if (audioUrl) timeline.soundtrack = { src: audioUrl, effect: 'fadeOut', volume: 1 };
   const edit = {
@@ -139,8 +147,23 @@ function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], t
   return edit;
 }
 
+function cardClip(start, html) {
+  return {
+    asset: {
+      type: 'html',
+      html,
+      css: 'p { font-family: "Open Sans"; color: #ffffff; text-align: center; margin: 0 0 24px; } .t { font-size: 76px; font-weight: 800; } .s { font-size: 44px; font-weight: 600; color: #d0d4dc; }',
+      width: 1080,
+      height: 1920,
+      background: '#0b0f1a',
+    },
+    start,
+    length: CARD_SEC,
+  };
+}
+
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 }
 
-module.exports = { DEFAULT_BASE, normaliseBaseUrl, isConfigured, submitRender, getRender, waitForRender, buildVerticalEdit };
+module.exports = { CARD_SEC, DEFAULT_BASE, normaliseBaseUrl, isConfigured, submitRender, getRender, waitForRender, buildVerticalEdit };
