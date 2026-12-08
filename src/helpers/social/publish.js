@@ -1,6 +1,6 @@
 'use strict';
-const { NETWORKS, readSocialMetadata } = require('./metadata.js');
-const { validateDraft, composeText } = require('./networks.js');
+const { NETWORKS, readSocialMetadata, readVideoState } = require('./metadata.js');
+const { RULES, validateDraft, composeText } = require('./networks.js');
 const { isPosted, appendMetrics } = require('./hook.js');
 const { updateSocial } = require('./neon-write.js');
 
@@ -45,14 +45,16 @@ function recall(key, now) {
 
 const firstLine = (err) => String((err && err.message) || err).split('\n')[0];
 
-async function publishNetworks({ neon, envId = 'default', familyRef, networks, publishedBy, requireLive = true, assumeLive = false, deps = {} }) {
+async function publishNetworks({ neon, envId = 'default', familyRef, networks, publishedBy, requireLive = true, assumeLive = false, skipNoVideo = false, deps = {} }) {
   return withLock(`${envId}|${familyRef}`, async () => {
     const d = { ...defaultDeps(), ...deps };
     const state = await d.getArticleState(neon, familyRef);
     if (requireLive && !assumeLive && !state.live) {
       throw Object.assign(new Error('ARTICLE_NOT_LIVE'), { statusCode: 409 });
     }
-    const { draft, hook } = readSocialMetadata(await neon.getNodeMetadata(familyRef));
+    const xml = await neon.getNodeMetadata(familyRef);
+    const { draft, hook } = readSocialMetadata(xml);
+    const render = (readVideoState(xml) || {}).render || {};
     const wanted = networks && networks.length ? networks : NETWORKS;
     const nowMs = Date.now();
     const patch = {};
@@ -67,6 +69,12 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
 
     for (const net of candidates) {
       const at = new Date().toISOString();
+      const isVideo = RULES[net].kind === 'video';
+      if (isVideo && !render.secureUrl) {
+        if (skipNoVideo) console.log(`[social] ${familyRef}: skipping ${net}, no rendered video yet`);
+        else patch[net] = { status: 'error', error: 'NO_VIDEO' };
+        continue;
+      }
       try {
         const { ok, errors } = validateDraft(net, draft[net], state.url);
         if (!ok) {
@@ -78,6 +86,11 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
           status: 'posted', postId: res.postId, url: res.simulated ? `${res.postUrl}?familyRef=${encodeURIComponent(familyRef)}` : res.postUrl, publishedAt: res.publishedAt,
           publishedBy, simulated: !!res.simulated, metrics: []
         };
+        if (isVideo) {
+          patch[net].videoUrl = render.secureUrl;
+          if (render.posterUrl) patch[net].posterUrl = render.posterUrl;
+          if (draft[net].title && RULES[net].titleMaxLength) patch[net].title = draft[net].title;
+        }
         remember(`${envId}|${familyRef}|${net}`, patch[net], Date.now());
       } catch (err) {
         patch[net] = { status: 'error', error: firstLine(err), at };
