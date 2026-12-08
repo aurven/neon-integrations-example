@@ -103,3 +103,41 @@ test('buildVerticalEdit without audio or title omits them', () => {
   assert.equal(edit.timeline.soundtrack, undefined);
   assert.equal(edit.timeline.tracks[0].clips.length, 0);
 });
+
+test('request times out on a hung fetch', async () => {
+  const fetchImpl = (url, init) => new Promise((_, rej) => { const keep = setInterval(() => {}, 1000); init.signal.addEventListener('abort', () => { clearInterval(keep); rej(init.signal.reason); }); });
+  await assert.rejects(() => s.getRender('r1', { envVars, fetchImpl, timeoutMs: 20 }));
+});
+
+test('waitForRender recovers after 2 transient failures', async () => {
+  let i = 0;
+  const fetchImpl = async () => {
+    i++;
+    if (i === 1) throw new Error('ECONNRESET');
+    if (i === 2) return resp(503, { message: 'down' });
+    return resp(200, { response: { id: 'r1', status: 'done', url: 'u' } });
+  };
+  const out = await s.waitForRender('r1', { deps: { envVars, fetchImpl, sleep: async () => {} } });
+  assert.equal(out.status, 'done');
+});
+
+test('waitForRender gives up after 3 consecutive failures; success resets count', async () => {
+  const bad = async () => { throw new Error('ECONNRESET'); };
+  await assert.rejects(() => s.waitForRender('r1', { deps: { envVars, fetchImpl: bad, sleep: async () => {} } }), /ECONNRESET/);
+  let i = 0;
+  const pattern = ['x', 'x', 'ok', 'x', 'x', 'done'];
+  const fetchImpl = async () => {
+    const p = pattern[i++];
+    if (p === 'x') throw new Error('net');
+    return resp(200, { response: { id: 'r1', status: p === 'ok' ? 'rendering' : 'done', url: 'u' } });
+  };
+  const out = await s.waitForRender('r1', { deps: { envVars, fetchImpl, sleep: async () => {} } });
+  assert.equal(out.status, 'done');
+});
+
+test('waitForRender rethrows a 4xx immediately', async () => {
+  let n = 0;
+  const fetchImpl = async () => { n++; return resp(404, { message: 'nope' }); };
+  await assert.rejects(() => s.waitForRender('r1', { deps: { envVars, fetchImpl, sleep: async () => {} } }), /HTTP 404/);
+  assert.equal(n, 1);
+});
