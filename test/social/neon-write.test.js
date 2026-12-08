@@ -56,3 +56,32 @@ test('updateVideoState merges via mutate(prev) and retries in the lock context',
   const second = await updateVideoState(neon, 'r', (prev) => ({ ...prev, title: 't' }));
   assert.deepEqual(second, { status: 'rendered', render: { secureUrl: 'u' }, title: 't' });
 });
+
+test('concurrent updateSocial + updateVideoState on one article serialize (no lost update)', async () => {
+  const { updateVideoState } = require('../../src/helpers/social/neon-write.js');
+  let xml = BASE;
+  const neon = {
+    envId: 'e1',
+    getNodeMetadata: async () => { const snap = xml; await new Promise((r) => setTimeout(r, 15)); return snap; },
+    updateNodeMetadata: async (ref, next) => { await new Promise((r) => setTimeout(r, 5)); xml = next; return true; }
+  };
+  const [a, b] = await Promise.all([
+    updateSocial(neon, 'refC', () => ({ draft: { bluesky: { text: 'hi' } } })),
+    updateVideoState(neon, 'refC', (prev) => ({ ...(prev || {}), status: 'rendered' }))
+  ]);
+  assert.equal(a.draft.bluesky.text, 'hi');
+  assert.equal(b.status, 'rendered');
+  const { readSocialMetadata, readVideoState } = require('../../src/helpers/social/metadata.js');
+  assert.equal(readSocialMetadata(xml).draft.bluesky.text, 'hi');
+  assert.equal(readVideoState(xml).status, 'rendered');
+});
+
+test('a failed write does not block the next queued write on the same article', async () => {
+  const { updateVideoState } = require('../../src/helpers/social/neon-write.js');
+  let fail = true;
+  const neon = { envId: 'e1', getNodeMetadata: async () => BASE, updateNodeMetadata: async () => { if (fail) { fail = false; throw new Error('boom'); } return true; } };
+  const first = updateVideoState(neon, 'refD', () => ({ status: 'x' }));
+  const second = updateVideoState(neon, 'refD', () => ({ status: 'y' }));
+  await assert.rejects(() => first, /boom/);
+  assert.equal((await second).status, 'y');
+});

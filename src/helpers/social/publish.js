@@ -72,7 +72,7 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
       const isVideo = RULES[net].kind === 'video';
       if (isVideo && !render.secureUrl) {
         if (skipNoVideo) console.log(`[social] ${familyRef}: skipping ${net}, no rendered video yet`);
-        else patch[net] = { status: 'error', error: 'NO_VIDEO' };
+        else patch[net] = { status: 'error', error: 'NO_VIDEO', at };
         continue;
       }
       try {

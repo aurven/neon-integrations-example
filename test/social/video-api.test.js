@@ -21,7 +21,7 @@ const SCRIPT = {
   script: 'Hello world.', title: 'Big news',
   beats: [{ text: 'a', keywords: ['k'] }, { text: 'b', keywords: ['j'] }, { text: 'c', keywords: ['m'] }]
 };
-const ALIGNMENT = { characters: [...'Hello world.'], character_start_times_seconds: [...Array(12)].map((_, i) => i * 0.1), character_end_times_seconds: [...Array(12)].map((_, i) => i * 0.1 + 0.1) };
+const ALIGNMENT = { characters: [...'Hello world.'], character_start_times_seconds: [...Array(12)].map((_, i) => i * 0.5), character_end_times_seconds: [...Array(12)].map((_, i) => i * 0.5 + 0.5) };
 const jobDeps = () => ({
   synthesize: async () => ({ audio: Buffer.from('mp3'), alignment: ALIGNMENT }),
   pickVisuals: async () => [{ type: 'image', src: 'http://img', start: 2.5, length: 1 }],
@@ -268,4 +268,58 @@ test('render passes imageRef and no relative imageUrl; the job writes the render
   assert.equal(seen.imageUrl, null);
   assert.equal(seen.initialPatch.status, 'rendering');
   assert.equal(readVideoState(m.xml).status, 'scripted'); // route itself no longer writes it
+});
+
+test('status self-heal: done job with stale Video/Draft returns rendered and retries the write once', async () => {
+  const m = neonMock();
+  const writes = [];
+  const baseline = baseDeps(m);
+  h._setDeps(baseline);
+  const { writeVideoState } = require('../../src/helpers/social/metadata.js');
+  const result = { publicId: 'p', secureUrl: 'https://c/v.mp4', posterUrl: 't', durationSec: 30, renderedAt: 'x' };
+  m.xml = writeVideoState(m.xml, { ...SCRIPT, status: 'rendering', jobId: 'vid-1' });
+  h._setDeps({ ...baseline, getVideoJobForArticle: () => ({ id: 'vid-1', familyRef: 'F1', status: 'done', step: 'done', error: null, result }) });
+  const origUpdate = m.client.updateNodeMetadata;
+  m.client.updateNodeMetadata = async (...a) => { writes.push(1); return origUpdate(...a); };
+  const r = await call('getVideoStatus', req({ query: { familyRef: 'F1' } }));
+  assert.equal(r.body.video.status, 'rendered');
+  assert.deepEqual(r.body.video.render, result);
+  assert.equal(r.body.video.error, undefined);
+  assert.equal(r.body.lost, false);
+  assert.equal(writes.length, 1);
+  assert.equal(readVideoState(m.xml).status, 'rendered');
+});
+
+test('status self-heal: write failure still returns the merged video', async () => {
+  const m = neonMock();
+  const baseline = baseDeps(m);
+  const { writeVideoState } = require('../../src/helpers/social/metadata.js');
+  m.xml = writeVideoState(m.xml, { ...SCRIPT, status: 'rendering', jobId: 'vid-1' });
+  h._setDeps({ ...baseline, getVideoJobForArticle: () => ({ id: 'vid-1', familyRef: 'F1', status: 'done', step: 'done', error: null, result: { secureUrl: 'https://c/v.mp4' } }) });
+  m.client.updateNodeMetadata = async () => { throw new Error('locked'); };
+  const r = await call('getVideoStatus', req({ query: { familyRef: 'F1' } }));
+  assert.equal(r.code, 200);
+  assert.equal(r.body.video.status, 'rendered');
+});
+
+test('status self-heal: failed job with Video/Draft still rendering returns failed + error', async () => {
+  const m = neonMock();
+  const baseline = baseDeps(m);
+  const { writeVideoState } = require('../../src/helpers/social/metadata.js');
+  m.xml = writeVideoState(m.xml, { ...SCRIPT, status: 'rendering', jobId: 'vid-1' });
+  h._setDeps({ ...baseline, getVideoJobForArticle: () => ({ id: 'vid-1', familyRef: 'F1', status: 'failed', step: 'failed', error: 'Render failed: x', result: null }) });
+  const r = await call('getVideoStatus', req({ query: { familyRef: 'F1' } }));
+  assert.equal(r.body.video.status, 'failed');
+  assert.equal(r.body.video.error, 'Render failed: x');
+  assert.equal(readVideoState(m.xml).status, 'failed');
+});
+
+test('status self-heal: a different jobId is left alone', async () => {
+  const m = neonMock();
+  const baseline = baseDeps(m);
+  const { writeVideoState } = require('../../src/helpers/social/metadata.js');
+  m.xml = writeVideoState(m.xml, { ...SCRIPT, status: 'rendering', jobId: 'vid-2' });
+  h._setDeps({ ...baseline, getVideoJobForArticle: () => ({ id: 'vid-1', familyRef: 'F1', status: 'done', step: 'done', error: null, result: { secureUrl: 'u' } }) });
+  const r = await call('getVideoStatus', req({ query: { familyRef: 'F1' } }));
+  assert.equal(r.body.video.status, 'rendering');
 });

@@ -377,13 +377,36 @@ async function postVideoRender(request, reply) {
   return reply.send({ jobId: started.jobId, existing: started.existing });
 }
 
+// The job's final Video/Draft write can lose a race or fail; the job result in memory is the truth for its own jobId.
+// Return the merged state and retry the write once (a failure is logged, the merged state is still returned).
+async function healVideo(ctx, familyRef, video, job) {
+  if (ctx.demo || !video || !job || video.jobId !== job.id) return video;
+  let patch = null;
+  if (job.status === 'done' && job.result && video.status !== 'rendered') patch = { status: 'rendered', render: job.result, error: undefined };
+  else if (job.status === 'failed' && video.status === 'rendering') patch = { status: 'failed', error: job.error || 'The render did not finish.' };
+  if (!patch) return video;
+  const merged = { ...video, ...patch };
+  if (patch.error === undefined) delete merged.error;
+  try {
+    await saveVideo(ctx, familyRef, (prev) => {
+      const next = { ...(prev || {}), ...patch };
+      if (patch.error === undefined) delete next.error;
+      return next;
+    });
+  } catch (err) {
+    console.error('social-suite video status heal << ERROR:', firstLine(err));
+  }
+  return merged;
+}
+
 async function getVideoStatus(request, reply) {
   const familyRef = request.query && request.query.familyRef;
   const ctx = guard(request, reply, familyRef);
   if (!ctx) return;
   try {
-    const video = ctx.demo ? syncDemoVideo(ctx, familyRef) : await loadVideo(ctx, familyRef);
+    let video = ctx.demo ? syncDemoVideo(ctx, familyRef) : await loadVideo(ctx, familyRef);
     const job = deps.getVideoJobForArticle(ctx.env.id, familyRef);
+    video = await healVideo(ctx, familyRef, video, job);
     const lost = !!video && video.status === 'rendering' && !job;
     return reply.send({ job: jobJson(job), video, lost });
   } catch (err) {
