@@ -490,6 +490,7 @@ const socialSuite = require("./src/requestHandlers/social-suite.js");
 fastify.get("/panels/social-suite/api/voices", socialSuite.getVoices);
 fastify.get("/panels/social-suite/api/networks", socialSuite.getNetworks);
 fastify.get("/panels/social-suite/api/state", socialSuite.getState);
+fastify.get("/panels/social-suite/sim/:network/:postId", socialSuite.getSimPreview);
 fastify.post("/panels/social-suite/api/generate", socialSuite.postGenerate);
 fastify.post("/panels/social-suite/api/regenerate", socialSuite.postRegenerate);
 fastify.post("/panels/social-suite/api/validate", socialSuite.postValidate);

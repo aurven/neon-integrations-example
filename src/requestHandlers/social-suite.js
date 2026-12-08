@@ -4,6 +4,7 @@ const { NETWORKS, readSocialMetadata } = require('../helpers/social/metadata.js'
 const { RULES, composeText, validateDraft, listVoices } = require('../helpers/social/networks.js');
 const { updateSocial } = require('../helpers/social/neon-write.js');
 const demo = require('../helpers/social/demo.js');
+const { renderSimPreview, notFoundPage } = require('../helpers/social/sim-preview.js');
 
 const REFRESH_MS = 15 * 60 * 1000;
 const MAX_TRACKED = 200;
@@ -119,6 +120,39 @@ async function getState(request, reply) {
   }
 }
 
+/** HTML preview of a simulated post. Same auth, env and metadata reads as `state`. */
+async function getSimPreview(request, reply) {
+  const { network, postId } = request.params || {};
+  const familyRef = request.query && request.query.familyRef;
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  const notFound = () => reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
+  if (!knownNetwork(network)) return notFound();
+  try {
+    let draft, hook, articleUrl;
+    if (ctx.demo) {
+      ({ draft, hook } = demo.snapshot(ctx.env.id));
+      articleUrl = demo.state().url;
+    } else {
+      const xml = await ctx.neon.getNodeMetadata(familyRef);
+      ({ draft, hook } = readSocialMetadata(xml));
+      const entry = hook[network];
+      if (entry && entry.simulated === true && entry.postId === postId && draft[network]) {
+        // The article URL only decorates the text; a failed lookup must not break the preview.
+        try { articleUrl = (await deps.getArticleState(ctx.neon, familyRef, { imageBase: '' })).url; } catch (_) { articleUrl = null; }
+      }
+    }
+    const entry = hook[network];
+    if (!entry || entry.simulated !== true || entry.postId !== postId || !draft[network]) return notFound();
+    return reply.type('text/html; charset=utf-8').send(
+      renderSimPreview({ network, draft: draft[network], hook: entry, articleUrl, familyRef, now: deps.now() })
+    );
+  } catch (err) {
+    console.error('social-suite sim preview << ERROR:', firstLine(err));
+    return reply.status(502).type('text/html; charset=utf-8').send(notFoundPage());
+  }
+}
+
 async function articleFor(ctx, familyRef) {
   if (ctx.demo) { const s = demo.state(); return { article: s.article, url: s.url }; }
   const st = await deps.getArticleState(ctx.neon, familyRef, { imageBase: '' });
@@ -223,6 +257,6 @@ async function postMetricsRefresh(request, reply) {
 }
 
 module.exports = {
-  getVoices, getNetworks, getState, postGenerate, postRegenerate, postValidate, putDraft, postPublish, postMetricsRefresh,
+  getVoices, getNetworks, getState, getSimPreview, postGenerate, postRegenerate, postValidate, putDraft, postPublish, postMetricsRefresh,
   _setDeps, _resetForTest
 };
