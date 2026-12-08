@@ -96,7 +96,7 @@ function buildVerticalEdit({ audioUrl, durationSec, clips = [], captions = [], t
   const visual = clips.map((c) => {
     const asset = c.type === 'video' ? { type: 'video', src: c.src, volume: 0 } : { type: 'image', src: c.src };
     const clip = { asset, start: r3(c.start), length: r3(c.length), fit: 'cover' };
-    if (c.type !== 'video') clip.effect = 'zoomIn';
+    if (c.type !== 'video') clip.effect = c.effect || 'zoomIn';
     return clip;
   });
   const captionClips = captions.map((c) => ({

@@ -6,7 +6,7 @@ const realShotstack = require('../../src/connectors/shotstack-connector.js');
 const { QuotaExceededError } = require('../../src/helpers/tts/errors.js');
 
 const VIDEO = { script: 'Hello world.', title: 'Big news', beats: [{ text: 'a', keywords: ['k'] }, { text: 'b', keywords: ['j'] }, { text: 'c', keywords: ['m'] }] };
-const ALIGNMENT = { characters: [...'Hello world.'], character_start_times_seconds: [...Array(12)].map((_, i) => i * 0.1), character_end_times_seconds: [...Array(12)].map((_, i) => i * 0.1 + 0.1) };
+const ALIGNMENT = { characters: [...'Hello world.'], character_start_times_seconds: [...Array(12)].map((_, i) => i * 0.5), character_end_times_seconds: [...Array(12)].map((_, i) => i * 0.5 + 0.5) };
 
 function makeDeps(over = {}) {
     const calls = { steps: [], uploads: [], renders: [], states: [], voice: 0 };
@@ -214,4 +214,13 @@ test('imageRef fetch failure: no image, job still renders', async () => {
     const { job } = await run({ neon, imageUrl: null, imageRef: 'IMG1' }, mk);
     assert.equal(job.status, 'done');
     assert.equal(seen.imageUrl, null);
+});
+
+test('missing voice timing (duration < 5 s) fails before any upload or render', async () => {
+  const mk = makeDeps({ synthesize: async () => ({ audio: Buffer.from('mp3'), alignment: null }) });
+  const { job } = await run({}, mk);
+  assert.equal(job.status, 'failed');
+  assert.equal(job.error, 'Voice timing missing (ElevenLabs)');
+  assert.equal(mk.calls.uploads.length, 0);
+  assert.equal(mk.calls.renders.length, 0);
 });

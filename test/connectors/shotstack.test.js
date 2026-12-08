@@ -187,3 +187,14 @@ test('buildVerticalEdit with titleCard/endCard adds both at 0 and at the end', (
   assert.match(cap.asset.css, /text-stroke|text-shadow/);
   assert.equal(cap.position, 'bottom');
 });
+
+test('buildVerticalEdit: clip-level effect passes through for images, default zoomIn', () => {
+  const edit = s.buildVerticalEdit({
+    audioUrl: 'a', durationSec: 10,
+    clips: [{ type: 'image', src: 'i1', start: 0, length: 2, effect: 'slideLeft' }, { type: 'image', src: 'i2', start: 2, length: 2 }, { type: 'video', src: 'v', start: 4, length: 2, effect: 'zoomOut' }],
+  });
+  const clips = edit.timeline.tracks[1].clips;
+  assert.equal(clips[0].effect, 'slideLeft');
+  assert.equal(clips[1].effect, 'zoomIn');
+  assert.equal(clips[2].effect, undefined);
+});
