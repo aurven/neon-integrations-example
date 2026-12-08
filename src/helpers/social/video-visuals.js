@@ -23,18 +23,26 @@ function pickFile(video) {
   return files.slice().sort((a, b) => Math.abs(a.width - TARGET_WIDTH) - Math.abs(b.width - TARGET_WIDTH))[0];
 }
 
-async function findClip(keywords, used, searchVideos) {
+async function findClip(keywords, used, searchVideos, minDuration) {
   // Full keyword list first, then the first keyword alone (broad queries often return nothing).
   const queries = [keywords.join(' ')];
   if (keywords.length > 1) queries.push(keywords[0]);
   for (const q of queries) {
     let res;
     try { res = await searchVideos(q); } catch { continue; }
+    const usable = [];
     for (const v of (res && res.videos) || []) {
       if (used.has(v.id)) continue;
       const file = pickFile(v);
-      if (file) { used.add(v.id); return file.link; }
+      if (file) usable.push({ id: v.id, link: file.link, duration: Number(v.duration) > 0 ? Number(v.duration) : 0 });
     }
+    if (!usable.length) continue;
+    // Prefer the first clip long enough for its segment (missing duration counts as long enough);
+    // otherwise the longest, so the fewest repeats are needed.
+    const best = usable.find((c) => !c.duration || c.duration >= minDuration)
+      || usable.reduce((a, c) => (c.duration > a.duration ? c : a));
+    used.add(best.id);
+    return best;
   }
   return null;
 }
@@ -42,29 +50,41 @@ async function findClip(keywords, used, searchVideos) {
 /**
  * @returns {Promise<{type:'image'|'video', src:string, start:number, length:number}[]>}
  * The image (if any) comes first, then clips in beat order; the span is split equally.
+ * A clip shorter than its segment is repeated back to back (each entry <= clip duration).
  */
 async function pickVisuals({ imageUrl, beats = [], durationSec } = {}, deps = {}) {
   const searchVideos = deps.searchVideos || defaultSearchVideos;
   const used = new Set();
   const sources = [];
   if (imageUrl) sources.push({ type: 'image', src: imageUrl });
+  const from = CARD_SEC;
+  const span = Math.max(0, durationSec - 2 * CARD_SEC);
+  // Estimated segment length used to prefer long-enough clips: span / expected number of sources.
+  const searchable = beats.filter((b) => b && (b.keywords || []).some((k) => String(k).trim()));
+  const expected = (imageUrl ? 1 : 0) + Math.min(MAX_CLIPS, searchable.length);
+  const estSeg = expected ? span / expected : span;
   let clips = 0;
   for (const beat of beats) {
     if (clips >= MAX_CLIPS) break;
     const keywords = ((beat && beat.keywords) || []).map((k) => String(k).trim()).filter(Boolean);
     if (!keywords.length) continue;
-    const src = await findClip(keywords, used, searchVideos);
-    if (src) { sources.push({ type: 'video', src }); clips++; }
+    const clip = await findClip(keywords, used, searchVideos, estSeg);
+    if (clip) { sources.push({ type: 'video', src: clip.link, duration: clip.duration }); clips++; }
   }
   if (!sources.length) throw new Error(NO_VISUALS);
-  const from = CARD_SEC;
-  const span = Math.max(0, durationSec - 2 * CARD_SEC);
   const seg = span / sources.length;
-  return sources.map((s, i) => {
-    const start = round3(from + i * seg);
-    const end = round3(from + (i + 1) * seg);
-    return { ...s, start, length: round3(end - start) };
+  const out = [];
+  sources.forEach((s, i) => {
+    const segStart = from + i * seg;
+    const reps = s.type === 'video' && s.duration > 0 ? Math.max(1, Math.ceil(seg / s.duration - 1e-9)) : 1;
+    const step = seg / reps;
+    for (let r = 0; r < reps; r++) {
+      const start = round3(segStart + r * step);
+      const end = round3(segStart + (r + 1) * step);
+      out.push({ type: s.type, src: s.src, start, length: round3(end - start) });
+    }
   });
+  return out;
 }
 
 module.exports = { pickVisuals, pickFile, MAX_CLIPS, NO_VISUALS };
