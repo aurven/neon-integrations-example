@@ -22,6 +22,7 @@ function fakeReply() {
   const r = { code: 200, body: undefined, headers: {} };
   r.status = (c) => { r.code = c; return r; };
   r.type = (t) => { r.headers.type = t; return r; };
+  r.header = (k, v) => { r.headers[k] = v; return r; };
   r.send = (b) => { r.body = b; return r; };
   r.setCookie = () => r;
   return r;
@@ -111,4 +112,52 @@ test('publish stores hook.url with the familyRef', async () => {
   };
   const { hook } = await publishNetworks({ neon, familyRef: 'a b&c', publishedBy: 'u', deps });
   assert.equal(hook.twitter.url, `/panels/social-suite/sim/twitter/${hook.twitter.postId}?familyRef=a%20b%26c`);
+});
+
+test('security headers are set', async () => {
+  setup({ draft: { twitter: draftOf() }, hook: { twitter: hookOf() } });
+  const r = await get('twitter', 'sim-twitter-abc');
+  assert.equal(r.headers['Referrer-Policy'], 'no-referrer');
+  assert.equal(r.headers['Cache-Control'], 'no-store');
+});
+
+test('Neon read error gives 502 "Could not load post"', async () => {
+  const neon = { async getNodeMetadata() { throw new Error('boom'); } };
+  h._setDeps({ clientFor: () => neon, now: () => NOW });
+  const r = await get('twitter', 'sim-twitter-abc');
+  assert.equal(r.code, 502);
+  assert.ok(r.body.includes('Could not load post'));
+  assert.ok(!r.body.includes('Post not found'));
+});
+
+test('missing draft renders with "(draft removed)"', async () => {
+  setup({ hook: { twitter: hookOf() } });
+  const r = await get('twitter', 'sim-twitter-abc');
+  assert.equal(r.code, 200);
+  assert.ok(r.body.includes('(draft removed)'));
+});
+
+test('null metrics entries are ignored', async () => {
+  setup({ draft: { twitter: draftOf() }, hook: { twitter: hookOf({ metrics: [{ at: 'a', likes: 4, views: 9 }, null] }) } });
+  const r = await get('twitter', 'sim-twitter-abc');
+  assert.equal(r.code, 200);
+  assert.ok(r.body.includes('9 views') && r.body.includes('1 snapshot'));
+});
+
+test('only http(s) and root-relative image URLs are rendered', async () => {
+  setup({ draft: { twitter: { ...draftOf(), imageUrl: 'javascript:alert(1)' } }, hook: { twitter: hookOf() } });
+  assert.ok(!(await get('twitter', 'sim-twitter-abc')).body.includes('<img'));
+  setup({ draft: { twitter: { ...draftOf(), imageUrl: '/neon/api/x.jpg' } }, hook: { twitter: hookOf() } });
+  assert.ok((await get('twitter', 'sim-twitter-abc')).body.includes('src="/neon/api/x.jpg"'));
+});
+
+test('demo=true reads the in-memory demo, not Neon', async () => {
+  const demo = require('../../src/helpers/social/demo.js');
+  demo.saveDraft('e1', { twitter: draftOf('Demo post') });
+  demo.publish('e1', ['twitter'], NOW);
+  const postId = demo.snapshot('e1').hook.twitter.postId;
+  h._setDeps({ clientFor: () => { throw new Error('must not call Neon'); }, now: () => NOW });
+  const r = await get('twitter', postId, { familyRef: 'demo', demo: 'true' });
+  assert.equal(r.code, 200);
+  assert.ok(r.body.includes('Demo post'));
 });

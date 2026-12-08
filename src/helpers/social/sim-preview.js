@@ -51,17 +51,25 @@ function notFoundPage() {
   return shell('Post not found', '', '<h1>Post not found</h1><p class="muted">This simulated post does not exist or is no longer available.</p>');
 }
 
+function loadErrorPage() {
+  return shell('Could not load post', '', '<h1>Could not load post</h1><p class="muted">The post could not be read right now. Try again in a moment.</p>');
+}
+
+const safeImage = (u) => (typeof u === 'string' && /^(https?:\/\/|\/)/i.test(u) ? u : '');
+
 function renderSimPreview({ network, draft, hook, articleUrl, familyRef, now = new Date() }) {
   const name = RULES[network].displayName;
   const look = LOOK[network] || { accent: '#374151', handle: '@newsroom' };
   const accent = look.accent === '#111827' ? '#2563eb' : look.accent;
   const text = composeText(network, draft, articleUrl);
   const snaps = Array.isArray(hook.metrics) ? hook.metrics : [];
-  const latest = snaps[snaps.length - 1];
+  const valid = snaps.filter((m) => m && typeof m === 'object');
+  const latest = valid[valid.length - 1];
   const metrics = latest
-    ? `<span>${esc(latest.views ?? 0)} views</span><span>${esc(latest.likes ?? 0)} likes</span><span>${esc(latest.reposts ?? 0)} reposts</span><span>${esc(latest.replies ?? 0)} replies</span><span class="muted">${snaps.length} snapshot${snaps.length === 1 ? '' : 's'}</span>`
+    ? `<span>${esc(latest.views ?? 0)} views</span><span>${esc(latest.likes ?? 0)} likes</span><span>${esc(latest.reposts ?? 0)} reposts</span><span>${esc(latest.replies ?? 0)} replies</span><span class="muted">${valid.length} snapshot${valid.length === 1 ? '' : 's'}</span>`
     : '<span class="muted">No metrics yet</span>';
-  const image = draft.imageUrl ? `<img class="img" src="${esc(draft.imageUrl)}" alt="">` : '';
+  const img = safeImage(draft.imageUrl);
+  const image = img ? `<img class="img" src="${esc(img)}" alt="">` : '';
   const when = relativeTime(hook.publishedAt, now);
   const banner = `<div class="banner">Simulated post — not published on ${esc(name)}. Real posting turns on when ${esc(name)} API keys are configured.</div>`;
   const card = `<div class="card" aria-label="${esc(name)} post">
@@ -72,4 +80,4 @@ ${network === 'instagram' ? image : ''}<div class="body">${highlight(text, accen
   return shell(`Simulated ${name} post`, banner, card);
 }
 
-module.exports = { renderSimPreview, notFoundPage, esc, relativeTime };
+module.exports = { renderSimPreview, notFoundPage, loadErrorPage, esc, relativeTime };
