@@ -10,14 +10,15 @@ const DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
 function createElevenLabsProvider({ apiKey, voiceId: voiceIdOption, model, fetchImpl = fetch, sleep = defaultSleep }) {
   const voiceId = voiceIdOption || DEFAULT_VOICE_ID;
   const modelId = model || 'eleven_multilingual_v2';
-  async function synthesizeChunk(text) {
+  // POST to a text-to-speech endpoint with shared retry (429) and quota handling; returns the ok response.
+  async function request(pathSuffix, text, accept) {
     for (let attempt = 1; ; attempt++) {
-      const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+      const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}${pathSuffix}`, {
         method: 'POST',
-        headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+        headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json', Accept: accept },
         body: JSON.stringify({ text, model_id: modelId }),
       });
-      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      if (res.ok) return res;
       const body = await res.text().catch(() => '');
       if (res.status === 402 || ((res.status === 401 || res.status === 429) && body.includes('quota_exceeded'))) {
         throw new QuotaExceededError(`ElevenLabs quota exceeded (HTTP ${res.status})`);
@@ -29,7 +30,17 @@ function createElevenLabsProvider({ apiKey, voiceId: voiceIdOption, model, fetch
       throw new Error(`ElevenLabs TTS failed: HTTP ${res.status} ${body.slice(0, 200)}`);
     }
   }
-  return { name: 'elevenlabs', maxChars: 10000, apiKey, configured: Boolean(apiKey), synthesizeChunk };
+  async function synthesizeChunk(text) {
+    const res = await request('', text, 'audio/mpeg');
+    return Buffer.from(await res.arrayBuffer());
+  }
+  // Voice + per-character timings (used to time burned-in video captions).
+  async function synthesizeWithTimestamps(text) {
+    const res = await request('/with-timestamps', text, 'application/json');
+    const data = JSON.parse(await res.text());
+    return { audio: Buffer.from(data.audio_base64 || '', 'base64'), alignment: data.alignment };
+  }
+  return { name: 'elevenlabs', maxChars: 10000, apiKey, configured: Boolean(apiKey), synthesizeChunk, synthesizeWithTimestamps };
 }
 
 module.exports = { createElevenLabsProvider };
