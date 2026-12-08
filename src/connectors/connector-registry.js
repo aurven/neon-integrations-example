@@ -1,4 +1,6 @@
 'use strict';
+const { VIDEO_NETWORKS } = require('../helpers/social/metadata');
+const { RULES } = require('../helpers/social/networks');
 const { simulatedPublish, simulatedMetrics } = require('./simulated');
 
 const connectors = {
@@ -27,12 +29,15 @@ function liveNetworks() {
 }
 const isLive = (connector) => liveNetworks().includes(connector.platform) && connector.getStatus().configured === true;
 
+// Video networks have no connector yet: always simulated, whatever SOCIAL_LIVE_NETWORKS says.
 function networkStatus() {
-  return getAllConnectors().map((c) => ({
+  const text = getAllConnectors().map((c) => ({
     platform: c.platform,
     displayName: c.displayName,
     mode: isLive(c) ? 'live' : 'simulated'
   }));
+  const video = VIDEO_NETWORKS.map((platform) => ({ platform, displayName: RULES[platform].displayName, mode: 'simulated' }));
+  return [...text, ...video];
 }
 
 async function publishVia(platform, text, opts = {}) {

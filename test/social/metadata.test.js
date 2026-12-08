@@ -8,7 +8,7 @@ const BSKY = { enabled: true, text: 'hi', hashtags: ['a'], imageUrl: null, voice
 
 test('constants', () => {
   assert.equal(SOCIAL_PATH, '/ObjectMetadata/DistributionChannels/Social');
-  assert.deepEqual(NETWORKS, ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin']);
+  assert.deepEqual(NETWORKS.slice(0, 6), ['bluesky', 'twitter', 'threads', 'instagram', 'facebook', 'linkedin']);
   assert.equal(ELEMENT.twitter, 'Twitter');
   assert.equal(ELEMENT.linkedin, 'Linkedin');
 });

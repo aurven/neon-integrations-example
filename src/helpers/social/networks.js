@@ -3,12 +3,16 @@ const { NETWORKS } = require('./metadata.js');
 const VOICES = require('./voices.json');
 
 const SPEC = {
-  bluesky: { displayName: 'Bluesky', maxLength: 300, requiresImage: false },
-  twitter: { displayName: 'X', maxLength: 280, requiresImage: false },
-  threads: { displayName: 'Threads', maxLength: 500, requiresImage: false },
-  instagram: { displayName: 'Instagram', maxLength: 2200, requiresImage: true },
-  facebook: { displayName: 'Facebook', maxLength: 63206, requiresImage: false },
-  linkedin: { displayName: 'LinkedIn', maxLength: 3000, requiresImage: false }
+  bluesky: { displayName: 'Bluesky', maxLength: 300, kind: 'text', requiresImage: false },
+  twitter: { displayName: 'X', maxLength: 280, kind: 'text', requiresImage: false },
+  threads: { displayName: 'Threads', maxLength: 500, kind: 'text', requiresImage: false },
+  instagram: { displayName: 'Instagram', maxLength: 2200, kind: 'text', requiresImage: true },
+  facebook: { displayName: 'Facebook', maxLength: 63206, kind: 'text', requiresImage: false },
+  linkedin: { displayName: 'LinkedIn', maxLength: 3000, kind: 'text', requiresImage: false },
+  tiktok: { displayName: 'TikTok', maxLength: 2200, kind: 'video', requiresImage: false },
+  youtubeshorts: { displayName: 'YouTube Shorts', maxLength: 5000, titleMaxLength: 100, kind: 'video', requiresImage: false },
+  reels: { displayName: 'Instagram Reels', maxLength: 2200, kind: 'video', requiresImage: false },
+  vimeo: { displayName: 'Vimeo', maxLength: 5000, titleMaxLength: 128, kind: 'video', requiresImage: false }
 };
 
 // Same order as metadata NETWORKS.
@@ -23,7 +27,7 @@ function composeText(net, draft, articleUrl) {
     .map((t) => `#${t}`);
   let out = text;
   if (tags.length) out += (out ? '\n\n' : '') + tags.join(' ');
-  if (articleUrl && !text.includes(articleUrl)) out += (out ? '\n' : '') + articleUrl;
+  if (articleUrl && !(RULES[net] && RULES[net].kind === 'video') && !text.includes(articleUrl)) out += (out ? '\n' : '') + articleUrl;
   return out;
 }
 
@@ -32,6 +36,7 @@ function validateDraft(net, draft, articleUrl = null) {
   const errors = [];
   if (!String((draft && draft.text) || '').trim()) errors.push('EMPTY');
   if (rule && composeText(net, draft, articleUrl).length > rule.maxLength) errors.push('TOO_LONG');
+  if (rule && rule.titleMaxLength && String((draft && draft.title) || '').length > rule.titleMaxLength) errors.push('TITLE_TOO_LONG');
   if (rule && rule.requiresImage && !(draft && draft.imageUrl)) errors.push('IMAGE_REQUIRED');
   return { ok: errors.length === 0, errors };
 }
