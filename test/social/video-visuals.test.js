@@ -67,8 +67,8 @@ test('does not reuse a video; falls back to first keyword; image only still work
   const out = await pickVisuals({ imageUrl: 'https://i/m.jpg', beats: beats.slice(0, 2), durationSec: 30 }, { searchVideos });
   assert.deepEqual(out.map((o) => o.src), ['https://i/m.jpg', 'https://v/9.mp4']);
   const only = await pickVisuals({ imageUrl: 'https://i/m.jpg', beats, durationSec: 30 }, { searchVideos: byQuery({}) });
-  assert.equal(only.length, 1);
-  assert.equal(only[0].length, 25);
+  assert.equal(only.length, 4);
+  assert.equal(only.reduce((a, o) => a + o.length, 0), 25);
 });
 
 test('pickFile prefers portrait mp4 closest to 1080 wide', () => {
@@ -104,4 +104,47 @@ test('a longer candidate is preferred over a shorter one for the same beat', asy
   });
   const out = await pickVisuals({ beats: beats.slice(0, 1), durationSec: 45 }, { searchVideos });
   assert.deepEqual(out.map((o) => o.src), ['https://v/long.mp4']);
+});
+
+test('image only: split into 4 gapless sub-clips with alternating effects', async () => {
+  const out = await pickVisuals({ imageUrl: 'https://i/m.jpg', beats, durationSec: 30 }, { searchVideos: byQuery({}) });
+  assert.equal(out.length, 4);
+  assert.deepEqual(out.map((o) => o.effect), ['zoomIn', 'slideLeft', 'zoomOut', 'slideRight']);
+  assert.ok(out.every((o) => o.type === 'image' && o.src === 'https://i/m.jpg'));
+  noGaps(out, 30);
+});
+
+test('image + clips: the image stays a single clip', async () => {
+  const searchVideos = byQuery({ colosseum: [vid(2, [f('https://v/2.mp4', 1080, 1920)])] });
+  const out = await pickVisuals({ imageUrl: 'https://i/m.jpg', beats: beats.slice(1, 2), durationSec: 30 }, { searchVideos });
+  assert.deepEqual(out.map((o) => o.type), ['image', 'video']);
+});
+
+test('logs the first Pexels error once per call, no secrets', async () => {
+  const lines = [];
+  const orig = console.warn;
+  console.warn = (...a) => lines.push(a.join(' '));
+  try {
+    await pickVisuals({ imageUrl: 'x', beats: beats.slice(0, 3), durationSec: 30 }, { searchVideos: byQuery({ 'rome metro train': new Error('Pexels 429'), 'rome metro': new Error('Pexels 429'), colosseum: new Error('Pexels 429') }) });
+  } finally { console.warn = orig; }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Pexels 429/);
+});
+
+test('default searchVideos times out (15 s) and is treated as an error for the beat', async () => {
+  const pexels = require('../../src/connectors/pexels-connector.js');
+  const orig = pexels.getVideos;
+  const origWarn = console.warn;
+  const lines = [];
+  console.warn = (...a) => lines.push(a.join(' '));
+  pexels.getVideos = () => new Promise(() => {});
+  const { mock } = require('node:test');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const p = pickVisuals({ imageUrl: 'x', beats: [{ text: 'a', keywords: ['k'] }], durationSec: 30 });
+    for (let i = 0; i < 5; i++) { await new Promise((r) => setImmediate(r)); mock.timers.tick(15000); }
+    const out = await p;
+    assert.equal(out.length, 4); // image only, split
+    assert.match(lines.join('\n'), /timed out/);
+  } finally { mock.timers.reset(); pexels.getVideos = orig; console.warn = origWarn; }
 });

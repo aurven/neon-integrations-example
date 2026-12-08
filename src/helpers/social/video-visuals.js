@@ -12,8 +12,14 @@ const NO_VISUALS = 'No visuals found: add a main image';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
-async function defaultSearchVideos(query) {
-  return pexels.getVideos(encodeURIComponent(query));
+const SEARCH_TIMEOUT_MS = 15000;
+const IMAGE_EFFECTS = ['zoomIn', 'slideLeft', 'zoomOut', 'slideRight'];
+
+// pexels.getVideos has no timeout of its own: race it so a hung request cannot stall the render job.
+function defaultSearchVideos(query) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Pexels search timed out after ${SEARCH_TIMEOUT_MS / 1000}s`)), SEARCH_TIMEOUT_MS); });
+  return Promise.race([pexels.getVideos(encodeURIComponent(query)), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Best file of a Pexels video: portrait mp4, width closest to 1080. Null when none is portrait mp4. */
@@ -23,13 +29,13 @@ function pickFile(video) {
   return files.slice().sort((a, b) => Math.abs(a.width - TARGET_WIDTH) - Math.abs(b.width - TARGET_WIDTH))[0];
 }
 
-async function findClip(keywords, used, searchVideos, minDuration) {
+async function findClip(keywords, used, searchVideos, minDuration, onError) {
   // Full keyword list first, then the first keyword alone (broad queries often return nothing).
   const queries = [keywords.join(' ')];
   if (keywords.length > 1) queries.push(keywords[0]);
   for (const q of queries) {
     let res;
-    try { res = await searchVideos(q); } catch { continue; }
+    try { res = await searchVideos(q); } catch (err) { if (onError) onError(err); continue; }
     const usable = [];
     for (const v of (res && res.videos) || []) {
       if (used.has(v.id)) continue;
@@ -55,6 +61,12 @@ async function findClip(keywords, used, searchVideos, minDuration) {
 async function pickVisuals({ imageUrl, beats = [], durationSec } = {}, deps = {}) {
   const searchVideos = deps.searchVideos || defaultSearchVideos;
   const used = new Set();
+  let logged = false;
+  const onError = (err) => {
+    if (logged) return;
+    logged = true;
+    console.warn(`[video-visuals] Pexels search failed: ${String((err && err.message) || err).split('\n')[0].slice(0, 200)}`);
+  };
   const sources = [];
   if (imageUrl) sources.push({ type: 'image', src: imageUrl });
   const from = CARD_SEC;
@@ -68,10 +80,21 @@ async function pickVisuals({ imageUrl, beats = [], durationSec } = {}, deps = {}
     if (clips >= MAX_CLIPS) break;
     const keywords = ((beat && beat.keywords) || []).map((k) => String(k).trim()).filter(Boolean);
     if (!keywords.length) continue;
-    const clip = await findClip(keywords, used, searchVideos, estSeg);
+    const clip = await findClip(keywords, used, searchVideos, estSeg, onError);
     if (clip) { sources.push({ type: 'video', src: clip.link, duration: clip.duration }); clips++; }
   }
   if (!sources.length) throw new Error(NO_VISUALS);
+  // A lone image would sit static for the whole video: cut it into consecutive sub-clips with alternating effects.
+  if (sources.length === 1 && sources[0].type === 'image' && span > 0) {
+    const n = IMAGE_EFFECTS.length;
+    const only = [];
+    for (let i = 0; i < n; i++) {
+      const start = round3(from + (span * i) / n);
+      const end = round3(from + (span * (i + 1)) / n);
+      only.push({ type: 'image', src: sources[0].src, start, length: round3(end - start), effect: IMAGE_EFFECTS[i] });
+    }
+    return only;
+  }
   const seg = span / sources.length;
   const out = [];
   sources.forEach((s, i) => {
