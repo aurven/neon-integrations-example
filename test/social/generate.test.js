@@ -55,3 +55,21 @@ test('generateDrafts strips URLs from text and maps summary to abstract', async 
   assert.equal(out.drafts.bluesky.text, 'Hello world');
   assert.equal(seenArticle.abstract, 'S');
 });
+
+test('video drafts: title within the network limit, voice, no imageUrl', async () => {
+  const generate = async () => ({ text: 'cap', hashtags: ['h'] });
+  const long = 'W'.repeat(60) + ' ' + 'x'.repeat(200);
+  const out = await generateDrafts({
+    article: { title: long, body: 'B', imageUrl: 'http://i/x.png' }, articleUrl: null, voiceId: 'wire',
+    networks: ['tiktok', 'youtubeshorts', 'reels', 'vimeo']
+  }, { generate });
+  for (const net of ['tiktok', 'youtubeshorts', 'reels', 'vimeo']) {
+    assert.equal('imageUrl' in out.drafts[net], false, net);
+    assert.equal(out.drafts[net].voice, 'wire');
+    assert.equal(out.drafts[net].enabled, false);
+  }
+  assert.equal(out.drafts.tiktok.title, '');
+  assert.equal(out.drafts.reels.title, '');
+  assert.ok(out.drafts.youtubeshorts.title.length > 0 && out.drafts.youtubeshorts.title.length <= 100);
+  assert.ok(out.drafts.vimeo.title.length > 0 && out.drafts.vimeo.title.length <= 128);
+});
