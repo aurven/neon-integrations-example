@@ -5,6 +5,7 @@
  * (the script is written beforehand; `scripting` is only a panel-side label).
  */
 const crypto = require('node:crypto');
+const context = require('../neon-env/context.js');
 const { validateVideoScript } = require('./video-script.js');
 const { wordsFromAlignment, chunkCaptions, audioDuration } = require('./captions.js');
 
@@ -106,20 +107,31 @@ async function writeState(job, patch) {
     }
 }
 
-async function runJob(job) {
+async function execute(job) {
     try {
         await pipeline(job);
+        job.step = 'saving'; // stays 'running' until the Video/Draft write returns
+        await writeState(job, { status: 'rendered', render: job.result, error: undefined });
         job.status = 'done';
         job.step = 'done';
-        await writeState(job, { status: 'rendered', render: job.result, error: undefined });
     } catch (err) {
         job.error = errorMessage(err);
         log(job, `failed at ${job.step}: ${job.error}`);
-        job.status = 'failed';
-        const failedAt = job.step;
-        job.step = 'failed';
+        job.failedStep = job.step;
+        job.step = 'saving';
         await writeState(job, { status: 'failed', error: job.error });
-        job.failedStep = failedAt;
+        job.status = 'failed';
+        job.step = 'failed';
+    }
+}
+
+async function runJob(job) {
+    try {
+        await context.run(job._args.env, () => execute(job));
+    } catch (err) {
+        job.status = 'failed';
+        job.step = 'failed';
+        job.error = (err && err.message) || String(err);
     }
     job.finishedAt = dep('now')().toISOString();
     log(job, job.status);
@@ -135,7 +147,8 @@ function activeJobFor(envId, familyRef) {
 }
 
 /** Throws Error with code INVALID_SCRIPT (and `problems`) or BUSY. Same article already active: { jobId, existing: true }. */
-function startVideoJob({ neon, envId, familyRef, demo = false, video, imageUrl, outletName } = {}) {
+function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, outletName } = {}) {
+    const envId = env && env.id;
     const running = activeJobFor(envId, familyRef);
     if (running) return { jobId: running.id, existing: true };
     const problems = validateVideoScript(video);
@@ -151,7 +164,7 @@ function startVideoJob({ neon, envId, familyRef, demo = false, video, imageUrl, 
     };
     let resolve;
     const done = new Promise((r) => { resolve = r; });
-    hidden(job, { envId, _args: { neon, familyRef, demo: !!demo, video, imageUrl, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
+    hidden(job, { envId, _args: { env, neon, familyRef, demo: !!demo, video, imageUrl, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
     jobs.set(job.id, job);
     log(job, 'started');
     runJob(job);
