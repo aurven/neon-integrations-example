@@ -1,0 +1,142 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const jobs = require('../../src/helpers/social/video-jobs.js');
+const realShotstack = require('../../src/connectors/shotstack-connector.js');
+const { QuotaExceededError } = require('../../src/helpers/tts/errors.js');
+
+const VIDEO = { script: 'Hello world.', title: 'Big news', beats: [{ text: 'a', keywords: ['k'] }, { text: 'b', keywords: ['j'] }, { text: 'c', keywords: ['m'] }] };
+const ALIGNMENT = { characters: [...'Hello world.'], character_start_times_seconds: [...Array(12)].map((_, i) => i * 0.1), character_end_times_seconds: [...Array(12)].map((_, i) => i * 0.1 + 0.1) };
+
+function makeDeps(over = {}) {
+    const calls = { steps: [], uploads: [], renders: [], states: [], voice: 0 };
+    const job = () => jobs.getVideoJobForArticle('e', 'F1');
+    const deps = {
+        synthesize: async () => { calls.voice++; calls.steps.push((job() || {}).step); return { audio: Buffer.from('mp3'), alignment: ALIGNMENT }; },
+        pickVisuals: async () => [{ type: 'image', src: 'http://img', start: 2.5, length: 1 }],
+        cloudinary: {
+            uploadBuffer: async (buf, name, opts) => { calls.steps.push((job() || {}).step); calls.uploads.push(['buf', opts]); return { publicId: 'pid-a', secureUrl: 'https://c/a.mp3' }; },
+            uploadFromUrl: async (url, opts) => { calls.steps.push((job() || {}).step); calls.uploads.push(['url', url, opts]); return { publicId: 'pid-v', secureUrl: 'https://c/v.mp4', duration: 33.5 }; },
+            thumbnailUrl: (id, type) => `thumb:${id}:${type}`,
+        },
+        shotstack: {
+            buildVerticalEdit: realShotstack.buildVerticalEdit,
+            submitRender: async (edit) => { calls.steps.push((job() || {}).step); calls.renders.push(edit); return { id: 'r1' }; },
+            waitForRender: async () => ({ status: 'done', url: 'https://shotstack/out.mp4' }),
+        },
+        updateVideoState: async (neon, ref, mutate) => { const s = mutate({ title: 'old' }); calls.states.push([ref, s]); return s; },
+        now: () => new Date('2026-12-09T10:00:00Z'),
+        ...over,
+    };
+    return { deps, calls, bind: () => {} };
+}
+
+async function run(args, mk = makeDeps()) {
+    jobs.__setDepsForTest(mk.deps);
+    const { jobId } = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily', ...args });
+    mk.bind(() => jobs.getVideoJob(jobId));
+    await jobs.waitForVideoJob(jobId);
+    return { job: jobs.getVideoJob(jobId), mk };
+}
+
+test.beforeEach(() => jobs.__resetForTest());
+test.after(() => jobs.__resetForTest());
+
+test('happy path: steps in order, folders, state written', async () => {
+    const mk = makeDeps();
+    jobs.__setDepsForTest(mk.deps);
+    const { jobId, existing } = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', demo: false, video: VIDEO, imageUrl: 'http://img', outletName: 'Daily' });
+    assert.equal(existing, false);
+    mk.bind(() => jobs.getVideoJob(jobId));
+    await jobs.waitForVideoJob(jobId);
+    const job = jobs.getVideoJob(jobId);
+    assert.deepEqual(mk.calls.steps, ['voicing', 'uploading-audio', 'rendering', 'uploading-video']);
+    assert.equal(job.status, 'done');
+    assert.equal(job.step, 'done');
+    assert.equal(mk.calls.uploads[0][1].folder, 'niex/social-video/F1/audio');
+    assert.equal(mk.calls.uploads[0][1].resourceType, 'video');
+    assert.equal(mk.calls.uploads[1][2].folder, 'niex/social-video/F1/video');
+    assert.equal(mk.calls.uploads[1][1], 'https://shotstack/out.mp4');
+    const edit = mk.calls.renders[0];
+    assert.equal(edit.timeline.soundtrack.src, 'https://c/a.mp3');
+    assert.equal(job.result.secureUrl, 'https://c/v.mp4');
+    assert.equal(job.result.posterUrl, 'thumb:pid-v:video');
+    assert.equal(job.result.durationSec, 33.5);
+    assert.deepEqual(job.result, { ...job.result, publicId: 'pid-v', renderedAt: '2026-12-09T10:00:00.000Z' });
+    assert.equal(mk.calls.states.length, 1);
+    assert.equal(mk.calls.states[0][1].status, 'rendered');
+    assert.equal(mk.calls.states[0][1].title, 'old');
+    assert.equal(mk.calls.states[0][1].render.secureUrl, 'https://c/v.mp4');
+    assert.ok(job.finishedAt);
+});
+
+test('901-char script is rejected before ElevenLabs', () => {
+    const mk = makeDeps();
+    jobs.__setDepsForTest(mk.deps);
+    assert.throws(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: { ...VIDEO, script: 'a'.repeat(901) }, outletName: 'D' }),
+        (e) => e.code === 'INVALID_SCRIPT' && Array.isArray(e.problems) && e.problems.length > 0);
+    assert.equal(mk.calls.voice, 0);
+});
+
+test('same article while running returns the existing job', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const mk = makeDeps({ synthesize: async () => { await gate; return { audio: Buffer.from('x'), alignment: ALIGNMENT }; } });
+    jobs.__setDepsForTest(mk.deps);
+    const a = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    const b = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'F1', video: VIDEO, outletName: 'D' });
+    assert.deepEqual(b, { jobId: a.jobId, existing: true });
+    assert.equal(jobs.getVideoJobForArticle('e', 'F1').id, a.jobId);
+    release();
+    await jobs.waitForVideoJob(a.jobId);
+});
+
+test('third concurrent article gets BUSY', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const mk = makeDeps({ synthesize: async () => { await gate; return { audio: Buffer.from('x'), alignment: ALIGNMENT }; } });
+    jobs.__setDepsForTest(mk.deps);
+    const a = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'A', video: VIDEO, outletName: 'D' });
+    const b = jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'B', video: VIDEO, outletName: 'D' });
+    assert.throws(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'C', video: VIDEO, outletName: 'D' }), (e) => e.code === 'BUSY');
+    release();
+    await Promise.all([jobs.waitForVideoJob(a.jobId), jobs.waitForVideoJob(b.jobId)]);
+    assert.doesNotThrow(() => jobs.startVideoJob({ neon: {}, envId: 'e', familyRef: 'C', video: VIDEO, outletName: 'D' }));
+});
+
+test('quota and render failures are readable, state gets failed, no unhandled rejection', async () => {
+    const seen = [];
+    const spy = (e) => seen.push(e);
+    process.on('unhandledRejection', spy);
+    try {
+        const mk = makeDeps({ synthesize: async () => { throw new QuotaExceededError('quota'); } });
+        let { job } = await run({}, mk);
+        assert.equal(job.status, 'failed');
+        assert.equal(job.error, 'Voice quota exceeded (ElevenLabs)');
+        assert.deepEqual(mk.calls.states[0][1], { title: 'old', status: 'failed', error: 'Voice quota exceeded (ElevenLabs)' });
+        jobs.__resetForTest();
+        const mk2 = makeDeps({ shotstack: { buildVerticalEdit: realShotstack.buildVerticalEdit, submitRender: async () => ({ id: 'r' }), waitForRender: async () => { throw new Error('Shotstack render r failed: bad asset'); } } });
+        ({ job } = await run({ familyRef: 'F2' }, mk2));
+        assert.equal(job.status, 'failed');
+        assert.equal(job.error, 'Render failed: bad asset');
+        await new Promise((r) => setImmediate(r));
+        assert.deepEqual(seen, []);
+    } finally { process.off('unhandledRejection', spy); }
+});
+
+test('demo mode: demo folder, Neon never written', async () => {
+    const mk = makeDeps();
+    const { job } = await run({ demo: true, neon: null }, mk);
+    assert.equal(job.status, 'done');
+    assert.equal(mk.calls.uploads[0][1].folder, 'niex/social-video/demo');
+    assert.equal(mk.calls.uploads[1][2].folder, 'niex/social-video/demo');
+    assert.equal(mk.calls.states.length, 0);
+});
+
+test('Video/Draft write failure keeps the job done and records writeError', async () => {
+    const mk = makeDeps({ updateVideoState: async () => { throw new Error('locked'); } });
+    const { job } = await run({}, mk);
+    assert.equal(job.status, 'done');
+    assert.ok(job.result.secureUrl);
+    assert.equal(job.writeError, 'locked');
+});
