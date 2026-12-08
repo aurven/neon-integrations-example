@@ -14,6 +14,8 @@ const GLOBAL_SERVICES = {
   elevenlabs: { apiKey: 'ELEVENLABS_API_KEY', voiceId: 'ELEVENLABS_VOICE_ID', model: 'ELEVENLABS_MODEL' },
   transistor: { apiKey: 'TRANSISTOR_API_KEY', showId: 'TRANSISTOR_SHOW_ID' },
   pexels: { apiKey: 'PEXELS_APIKEY' },
+  shotstack: { apiKey: 'SHOTSTACK_API_KEY', apiUrl: 'SHOTSTACK_API_URL' },
+  cloudinary: { cloudName: 'CLOUDINARY_CLOUD_NAME', apiKey: 'CLOUDINARY_API_KEY', apiSecret: 'CLOUDINARY_API_SECRET' },
   youtube: { apiKey: 'YOUTUBE_APIKEY' },
   dailymotion: { apiKey: 'DAILYMOTION_APIKEY', apiSecret: 'DAILYMOTION_APISECRET' },
   trello: { apiKey: 'TRELLO_APIKEY', token: 'TRELLO_TOKEN', organizationId: 'TRELLO_ORGANIZATION_ID', panelDraggable: 'TRELLO_PANEL_DRAGGABLE' },

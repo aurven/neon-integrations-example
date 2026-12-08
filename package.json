@@ -11,7 +11,7 @@
     "dev:legacy": "node --env-file=.env server.js",
     "sandbox:up": "node scripts/sandbox-up.mjs",
     "sandbox:down": "node scripts/sandbox-down.mjs",
-    "test": "node --test scripts/sandbox/*.test.mjs test/health.test.js test/connectors/twitter-connector.test.js test/connectors/facebook-connector.test.js test/connectors/instagram-connector.test.js test/connectors/threads-connector.test.js test/connectors/connector-registry.test.js test/delayed-importer.test.js test/images-importer-metadata.test.js test/metadata-xpath-utils.test.js test/podcast/*.test.js test/social/*.test.js test/tts/*.test.js test/transistor/*.test.js test/applepodcasts/*.test.js test/bluesky/*.test.js test/panels/*.test.js test/neon-to-methode-images.test.js test/neon-env/*.test.js",
+    "test": "node --test scripts/sandbox/*.test.mjs test/health.test.js test/connectors/twitter-connector.test.js test/connectors/facebook-connector.test.js test/connectors/instagram-connector.test.js test/connectors/threads-connector.test.js test/connectors/connector-registry.test.js test/connectors/shotstack.test.js test/connectors/cloudinary.test.js test/delayed-importer.test.js test/images-importer-metadata.test.js test/metadata-xpath-utils.test.js test/podcast/*.test.js test/social/*.test.js test/tts/*.test.js test/transistor/*.test.js test/applepodcasts/*.test.js test/bluesky/*.test.js test/panels/*.test.js test/neon-to-methode-images.test.js test/neon-env/*.test.js",
     "chart:test": "node scripts/chart-test.mjs"
   },
   "dependencies": {

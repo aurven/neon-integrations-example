@@ -1,0 +1,105 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const s = require('../../src/connectors/shotstack-connector');
+
+const envVars = { SHOTSTACK_API_KEY: 'k-secret', SHOTSTACK_API_URL: 'https://api.shotstack.io/edit/stage/render' };
+const resp = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+
+test('normaliseBaseUrl handles full render url, base, trailing slash, render id and missing', () => {
+  const base = 'https://api.shotstack.io/edit/stage';
+  assert.equal(s.normaliseBaseUrl('https://api.shotstack.io/edit/stage/render'), base);
+  assert.equal(s.normaliseBaseUrl('https://api.shotstack.io/edit/stage/render/'), base);
+  assert.equal(s.normaliseBaseUrl('https://api.shotstack.io/edit/stage/render/abc'), base);
+  assert.equal(s.normaliseBaseUrl(base + '/'), base);
+  assert.equal(s.normaliseBaseUrl(base), base);
+  assert.equal(s.normaliseBaseUrl(''), s.DEFAULT_BASE);
+  assert.equal(s.normaliseBaseUrl(undefined), s.DEFAULT_BASE);
+});
+
+test('isConfigured false without key, true with', () => {
+  assert.equal(s.isConfigured({ envVars: {} }), false);
+  assert.equal(s.isConfigured({ envVars }), true);
+});
+
+test('submitRender posts edit to {base}/render with x-api-key and maps id', async () => {
+  let call;
+  const fetchImpl = async (url, init) => { call = { url, init }; return resp(201, { success: true, response: { id: 'r1' } }); };
+  const out = await s.submitRender({ timeline: {} }, { envVars, fetchImpl });
+  assert.deepEqual(out, { id: 'r1' });
+  assert.equal(call.url, 'https://api.shotstack.io/edit/stage/render');
+  assert.equal(call.init.method, 'POST');
+  assert.equal(call.init.headers['x-api-key'], 'k-secret');
+  assert.deepEqual(JSON.parse(call.init.body), { timeline: {} });
+});
+
+test('submitRender uses default base when url missing and throws when unconfigured', async () => {
+  let url;
+  const fetchImpl = async (u) => { url = u; return resp(201, { response: { id: 'r' } }); };
+  await s.submitRender({}, { envVars: { SHOTSTACK_API_KEY: 'k' }, fetchImpl });
+  assert.equal(url, 'https://api.shotstack.io/edit/stage/render');
+  await assert.rejects(() => s.submitRender({}, { envVars: {}, fetchImpl }), /not configured/);
+});
+
+test('submitRender surfaces HTTP errors without the key', async () => {
+  const fetchImpl = async () => resp(401, { message: 'Unauthorized' });
+  await assert.rejects(() => s.submitRender({}, { envVars, fetchImpl }), (e) => /HTTP 401 Unauthorized/.test(e.message) && !e.message.includes('k-secret'));
+});
+
+test('getRender maps status, url and error', async () => {
+  let url;
+  const fetchImpl = async (u) => { url = u; return resp(200, { response: { id: 'r1', status: 'done', url: 'https://cdn/x.mp4' } }); };
+  const out = await s.getRender('r1', { envVars, fetchImpl });
+  assert.equal(url, 'https://api.shotstack.io/edit/stage/render/r1');
+  assert.deepEqual(out, { id: 'r1', status: 'done', url: 'https://cdn/x.mp4', error: null });
+});
+
+function sequence(statuses) {
+  let i = 0;
+  return async () => { const st = statuses[Math.min(i++, statuses.length - 1)]; return resp(200, { response: { id: 'r1', status: st, url: st === 'done' ? 'u' : null, error: st === 'failed' ? 'boom' : null } }); };
+}
+
+test('waitForRender resolves on done after polling', async () => {
+  const sleeps = [];
+  const out = await s.waitForRender('r1', { intervalMs: 10, deps: { envVars, fetchImpl: sequence(['queued', 'rendering', 'done']), sleep: async (ms) => sleeps.push(ms) } });
+  assert.equal(out.status, 'done');
+  assert.deepEqual(sleeps, [10, 10]);
+});
+
+test('waitForRender rejects on failed', async () => {
+  await assert.rejects(() => s.waitForRender('r1', { deps: { envVars, fetchImpl: sequence(['rendering', 'failed']), sleep: async () => {} } }), /failed: boom/);
+});
+
+test('waitForRender times out using injected clock', async () => {
+  let t = 0;
+  await assert.rejects(
+    () => s.waitForRender('r1', { intervalMs: 1000, timeoutMs: 3000, deps: { envVars, fetchImpl: sequence(['rendering']), sleep: async (ms) => { t += ms; }, now: () => t } }),
+    /timed out/,
+  );
+});
+
+test('buildVerticalEdit shape: 1080x1920 mp4, all clips, captions, audio', () => {
+  const edit = s.buildVerticalEdit({
+    audioUrl: 'https://a/x.mp3', durationSec: 10, title: 'Hello & <world>',
+    clips: [{ type: 'image', src: 'https://i/1.jpg', start: 0, length: 5 }, { type: 'video', src: 'https://v/2.mp4', start: 5, length: 5 }],
+    captions: [{ text: 'one', start: 0, length: 3 }, { text: 'two', start: 3, length: 3 }],
+  });
+  assert.deepEqual(edit.output, { format: 'mp4', size: { width: 1080, height: 1920 }, aspectRatio: '9:16', fps: 25 });
+  assert.equal(edit.timeline.soundtrack.src, 'https://a/x.mp3');
+  const [capTrack, visTrack] = edit.timeline.tracks;
+  assert.equal(visTrack.clips.length, 2);
+  assert.equal(visTrack.clips[0].asset.type, 'image');
+  assert.equal(visTrack.clips[0].effect, 'zoomIn');
+  assert.equal(visTrack.clips[1].asset.type, 'video');
+  assert.equal(visTrack.clips[1].effect, undefined);
+  assert.equal(capTrack.clips.length, 3); // 2 captions + title
+  assert.ok(capTrack.clips.every((c) => c.asset.type === 'html' && c.length > 0));
+  assert.ok(capTrack.clips.some((c) => c.asset.html.includes('Hello &amp; &lt;world&gt;')));
+  assert.equal(capTrack.clips[0].position, 'bottom');
+});
+
+test('buildVerticalEdit without audio or title omits them', () => {
+  const edit = s.buildVerticalEdit({ clips: [], captions: [] });
+  assert.equal(edit.timeline.soundtrack, undefined);
+  assert.equal(edit.timeline.tracks[0].clips.length, 0);
+});
