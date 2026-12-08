@@ -12,7 +12,7 @@ function fnv1a(str) {
 function simulatedPublish(platform, text, now = new Date()) {
   const publishedAt = now.toISOString();
   const postId = 'sim-' + platform + '-' + fnv1a(text + publishedAt).toString(36);
-  return { success: true, postId, postUrl: 'https://example.invalid/' + platform + '/' + postId, publishedAt, simulated: true };
+  return { success: true, postId, postUrl: '/panels/social-suite/sim/' + platform + '/' + postId, publishedAt, simulated: true };
 }
 
 /** Deterministic metrics that grow with the post's age and never decrease. */

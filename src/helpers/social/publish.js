@@ -75,7 +75,7 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
         }
         const res = await d.publishVia(net, composeText(net, draft[net], state.url));
         patch[net] = {
-          status: 'posted', postId: res.postId, url: res.postUrl, publishedAt: res.publishedAt,
+          status: 'posted', postId: res.postId, url: res.simulated ? `${res.postUrl}?familyRef=${encodeURIComponent(familyRef)}` : res.postUrl, publishedAt: res.publishedAt,
           publishedBy, simulated: !!res.simulated, metrics: []
         };
         remember(`${envId}|${familyRef}|${net}`, patch[net], Date.now());
