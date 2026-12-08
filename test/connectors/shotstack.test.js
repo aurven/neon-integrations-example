@@ -141,3 +141,49 @@ test('waitForRender rethrows a 4xx immediately', async () => {
   await assert.rejects(() => s.waitForRender('r1', { deps: { envVars, fetchImpl, sleep: async () => {} } }), /HTTP 404/);
   assert.equal(n, 1);
 });
+
+test('waitForRender retries on 429 with increasing delay', async () => {
+  let i = 0;
+  const sleeps = [];
+  const fetchImpl = async () => {
+    i++;
+    if (i <= 2) return resp(429, { message: 'slow down' });
+    if (i === 3) return resp(200, { response: { id: 'r1', status: 'rendering' } });
+    return resp(200, { response: { id: 'r1', status: 'done', url: 'u' } });
+  };
+  const out = await s.waitForRender('r1', { intervalMs: 100, deps: { envVars, fetchImpl, sleep: async (ms) => sleeps.push(ms) } });
+  assert.equal(out.status, 'done');
+  assert.deepEqual(sleeps, [200, 400, 100]); // doubles per consecutive failure, resets after success
+});
+
+test('waitForRender gives up after 3 consecutive 429s', async () => {
+  let n = 0;
+  const fetchImpl = async () => { n++; return resp(429, { message: 'slow down' }); };
+  await assert.rejects(() => s.waitForRender('r1', { deps: { envVars, fetchImpl, sleep: async () => {} } }), /HTTP 429/);
+  assert.equal(n, 3);
+});
+
+test('buildVerticalEdit with titleCard/endCard adds both at 0 and at the end', () => {
+  const edit = s.buildVerticalEdit({
+    audioUrl: 'https://a/x.mp3', durationSec: 40,
+    titleCard: { text: 'Big <news>' }, endCard: { text: 'Daily & Co', subtext: 'Read more on Daily' },
+    clips: [], captions: [{ text: 'hi', start: 3.5000000000000004, length: 1.2000000000000002 }],
+  });
+  const all = edit.timeline.tracks.flatMap((t) => t.clips);
+  const title = all.find((c) => c.asset.html && c.asset.html.includes('Big &lt;news&gt;'));
+  const end = all.find((c) => c.asset.html && c.asset.html.includes('Read more on Daily'));
+  assert.equal(title.start, 0);
+  assert.equal(title.length, s.CARD_SEC);
+  assert.equal(end.start, 40 - s.CARD_SEC);
+  assert.equal(end.length, s.CARD_SEC);
+  assert.ok(end.asset.html.includes('Daily &amp; Co'));
+  assert.equal(title.asset.width, 1080);
+  assert.equal(title.asset.height, 1920);
+  assert.ok(title.asset.background);
+  const cap = all.find((c) => c.asset.html && c.asset.html.includes('>hi<'));
+  assert.equal(cap.start, 3.5);
+  assert.equal(cap.length, 1.2);
+  assert.match(cap.asset.css, /font-weight:\s*(700|800|bold)/);
+  assert.match(cap.asset.css, /text-stroke|text-shadow/);
+  assert.equal(cap.position, 'bottom');
+});
