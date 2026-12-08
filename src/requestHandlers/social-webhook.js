@@ -66,7 +66,7 @@ async function handleWebhook(request, reply, { requireAuth }) {
         return;
       }
       // Liveness was just verified, so publishNetworks does not need to re-check it.
-      return deps.publishNetworks({ neon, envId: env.id, familyRef, publishedBy, requireLive: false });
+      return deps.publishNetworks({ neon, envId: env.id, familyRef, publishedBy, requireLive: false, skipNoVideo: true });
     })).catch((err) => console.error(`postSocialWebhook publish failed for ${familyRef}:`, err && err.message));
   } catch (err) {
     console.error(`postSocialWebhook could not start publish for ${familyRef}:`, err && err.message);

@@ -161,3 +161,20 @@ test('demo=true reads the in-memory demo, not Neon', async () => {
   assert.equal(r.code, 200);
   assert.ok(r.body.includes('Demo post'));
 });
+
+test('video preview renders escaped cloudinary video and poster', () => {
+  const { renderSimPreview } = require('../../src/helpers/social/sim-preview.js');
+  const hook = hookOf({ videoUrl: 'https://res.cloudinary.com/x/v.mp4?a=1&b="2"', posterUrl: 'https://res.cloudinary.com/x/p.jpg' });
+  const html = renderSimPreview({ network: 'youtubeshorts', draft: { enabled: true, text: '<b>cap</b>', title: 'T<i>', hashtags: [] }, hook, articleUrl: null, familyRef: 'fr', now: NOW });
+  assert.match(html, /<video controls playsinline poster="https:\/\/res\.cloudinary\.com\/x\/p\.jpg" src="https:\/\/res\.cloudinary\.com\/x\/v\.mp4\?a=1&amp;b=&quot;2&quot;"/);
+  assert.ok(html.includes('T&lt;i&gt;') && html.includes('&lt;b&gt;cap'));
+  assert.ok(html.includes('Simulated'));
+});
+
+test('video preview rejects non-cloudinary video', () => {
+  const { renderSimPreview } = require('../../src/helpers/social/sim-preview.js');
+  const html = renderSimPreview({ network: 'tiktok', draft: { enabled: true, text: 'c', hashtags: [] }, hook: hookOf({ videoUrl: 'https://evil.test/v.mp4', posterUrl: 'https://evil.test/p.jpg' }), articleUrl: null, familyRef: 'fr', now: NOW });
+  assert.ok(!html.includes('<video'));
+  assert.ok(html.includes('Video unavailable'));
+  assert.ok(!html.includes('evil.test'));
+});
