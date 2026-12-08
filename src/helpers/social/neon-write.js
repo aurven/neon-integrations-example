@@ -27,10 +27,24 @@ async function updateWithLockRetry(codec, neon, familyRef, mutate) {
     }
 }
 
+// In-process, per `${envId}|${familyRef}`: every metadata write is a whole-document read-modify-write, so two
+// concurrent ones (draft save, Post now, metrics refresh, video job) would lose one update. Separate from the
+// publish.js lock; this one is only ever held around a single write and never while awaiting another lock.
+const writeQueues = new Map();
+function serialized(neon, familyRef, fn) {
+    const key = `${(neon && neon.envId) || 'custom'}|${familyRef}`;
+    const prev = writeQueues.get(key) || Promise.resolve();
+    const run = prev.then(fn, fn);
+    const tail = run.catch(() => {});
+    writeQueues.set(key, tail);
+    tail.then(() => { if (writeQueues.get(key) === tail) writeQueues.delete(key); });
+    return run;
+}
+
 /** Network drafts and hooks. mutate(current) -> next. */
-const updateSocial = (neon, familyRef, mutate) => updateWithLockRetry(SOCIAL, neon, familyRef, mutate);
+const updateSocial = (neon, familyRef, mutate) => serialized(neon, familyRef, () => updateWithLockRetry(SOCIAL, neon, familyRef, mutate));
 
 /** Social/Video/Draft state. mutate(prevState|null) -> nextState. */
-const updateVideoState = (neon, familyRef, mutate) => updateWithLockRetry(VIDEO, neon, familyRef, mutate);
+const updateVideoState = (neon, familyRef, mutate) => serialized(neon, familyRef, () => updateWithLockRetry(VIDEO, neon, familyRef, mutate));
 
 module.exports = { updateSocial, updateVideoState };
