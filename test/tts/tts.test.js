@@ -163,3 +163,29 @@ test('fallback reason is logged and returned: elevenlabs quota', async () => {
   assert.match(r.fallbackReason, /HTTP 402/);
   assert.ok(lines.some((l) => /falling back to openai: ElevenLabs quota exceeded/.test(l)));
 });
+
+test('elevenlabs synthesizeWithTimestamps: request shape, base64 audio decoded, alignment returned', async () => {
+  const seen = [];
+  const alignment = { characters: ['h', 'i'], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] };
+  const p = createElevenLabsProvider({
+    apiKey: 'k', voiceId: 'v1',
+    fetchImpl: async (url, opts) => { seen.push({ url, opts }); return resp(200, { audio_base64: Buffer.from('mp3bytes').toString('base64'), alignment }); },
+    sleep: async () => {},
+  });
+  const out = await p.synthesizeWithTimestamps('hi');
+  assert.equal(seen[0].url, 'https://api.elevenlabs.io/v1/text-to-speech/v1/with-timestamps');
+  assert.equal(seen[0].opts.method, 'POST');
+  assert.equal(seen[0].opts.headers['xi-api-key'], 'k');
+  assert.deepEqual(JSON.parse(seen[0].opts.body), { text: 'hi', model_id: 'eleven_multilingual_v2' });
+  assert.equal(out.audio.toString(), 'mp3bytes');
+  assert.deepEqual(out.alignment, alignment);
+});
+
+test('elevenlabs synthesizeWithTimestamps: 402 -> QuotaExceededError; 429 retried', async () => {
+  const q = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, 'pay'), sleep: async () => {} });
+  await assert.rejects(q.synthesizeWithTimestamps('hi'), QuotaExceededError);
+  let n = 0;
+  const p = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => { n++; return n < 3 ? resp(429, 'slow') : resp(200, { audio_base64: '', alignment: {} }); }, sleep: async () => {} });
+  await p.synthesizeWithTimestamps('hi');
+  assert.equal(n, 3);
+});
