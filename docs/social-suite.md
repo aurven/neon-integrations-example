@@ -44,6 +44,12 @@ A network is live only when it is listed in `SOCIAL_LIVE_NETWORKS` (comma list, 
 
 Metrics: the panel only reads state on load and refocus; the Refresh button posts `{familyRef, force:true}` to `metrics/refresh`. Without `force` (and in the 15-min background job) a network whose last snapshot is under 10 minutes old is skipped.
 
+## Simulated post preview
+
+Simulated posts (every network without API keys) used to link to a dead `example.invalid` URL. They now open a NIEx page: `GET /panels/social-suite/sim/:network/:postId?familyRef=<ref>` (`src/helpers/social/sim-preview.js`, handler `getSimPreview`). It sits under `/panels/social-suite/`, so it uses the same gateway path and `apikey` auth as the panel API; it is not public. It reads Draft and Hook like `state` and returns a self-contained HTML page (inline CSS, no JS): a "Simulated post" banner, the post styled like the network, the latest metrics snapshot, and a footer with postId, publishedAt, publishedBy and familyRef. All values are HTML-escaped. It answers 404 "Post not found" when the postId differs, the hook is not `simulated`, or there is no hook.
+
+`simulatedPublish` returns the relative path `/panels/social-suite/sim/<platform>/<postId>`; the publish path (Post now and webhook) appends `?familyRef=`. The panel opens the preview through the gateway (`/neon/api/demo-integration/panels/social-suite/sim/...`) and builds the link from network, postId and familyRef, ignoring `hook.url` for simulated hooks, so old hooks that still store an `example.invalid` URL keep working.
+
 ## Deployment (local k8s sandbox)
 
 Deployed 2026-12-07 with `npm run sandbox:up -- --neon demorc --rebuild`. The first rollout crash-looped (`Cannot find module '../../../config/social-voices.json'`): `/app/config` is an emptyDir in the sandbox pod and hid the file, so the voice presets moved to `src/helpers/social/voices.json`. After the fix the pod is Running and a direct smoke through the sandbox gateway host (`GET /panels/social-suite/api/networks?demo=true` with the env-bound key `.sandbox-values/ext-apikey`) returns six networks: bluesky (mode live, Bluesky credentials present), twitter, threads, instagram, facebook, linkedin (simulated).

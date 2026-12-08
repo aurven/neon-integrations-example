@@ -24,6 +24,6 @@ test('simulatedPublish shape', () => {
   const r = simulatedPublish('twitter', 'hi', t0);
   assert.equal(r.simulated, true);
   assert.match(r.postId, /^sim-twitter-/);
-  assert.equal(r.postUrl, 'https://example.invalid/twitter/' + r.postId);
+  assert.equal(r.postUrl, '/panels/social-suite/sim/twitter/' + r.postId);
   assert.equal(r.publishedAt, t0.toISOString());
 });

@@ -55,7 +55,7 @@ function publish(envId, networks, now = new Date()) {
     if (!ok) { s.hook[net] = { status: 'error', error: errors.join(','), at }; continue; }
     const res = simulatedPublish(net, composeText(net, s.draft[net], DEMO_URL), now);
     s.hook[net] = {
-      status: 'posted', postId: res.postId, url: res.postUrl, publishedAt: res.publishedAt,
+      status: 'posted', postId: res.postId, url: `${res.postUrl}?familyRef=demo`, publishedAt: res.publishedAt,
       publishedBy: 'demo', simulated: true, metrics: []
     };
   }
