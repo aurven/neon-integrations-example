@@ -57,7 +57,42 @@ function loadErrorPage() {
 
 const safeImage = (u) => (typeof u === 'string' && /^(https?:\/\/|\/)/i.test(u) ? u : '');
 
+const CLOUDINARY = 'https://res.cloudinary.com/';
+const cloudinaryUrl = (u) => (typeof u === 'string' && u.startsWith(CLOUDINARY) ? u : '');
+
+const VIDEO_CSS = `.phone{position:relative;aspect-ratio:9/16;max-height:80vh;margin:0 auto;background:#000;border-radius:24px;overflow:hidden}
+.phone video{width:100%;height:100%;object-fit:cover;display:block}
+.phone .unavail{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d1d5db}
+.cap{position:absolute;left:0;right:0;bottom:0;padding:48px 14px 16px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75));white-space:pre-wrap;word-break:break-word;pointer-events:none}
+.cap .vtitle{font-weight:700;margin-bottom:4px}`;
+
+function renderVideoPreview({ network, draft, hook, articleUrl, familyRef, now }) {
+  const name = RULES[network].displayName;
+  const look = LOOK[network] || { accent: '#374151', handle: '@newsroom' };
+  const text = composeText(network, draft, articleUrl);
+  const video = cloudinaryUrl(hook.videoUrl);
+  const poster = cloudinaryUrl(hook.posterUrl);
+  const title = RULES[network].titleMaxLength ? (draft.title || hook.title || '') : '';
+  const snaps = (Array.isArray(hook.metrics) ? hook.metrics : []).filter((m) => m && typeof m === 'object');
+  const latest = snaps[snaps.length - 1];
+  const metrics = latest
+    ? `<span>${esc(latest.views ?? 0)} views</span><span>${esc(latest.likes ?? 0)} likes</span><span>${esc(latest.reposts ?? 0)} reposts</span><span>${esc(latest.replies ?? 0)} replies</span><span class="muted">${snaps.length} snapshot${snaps.length === 1 ? '' : 's'}</span>`
+    : '<span class="muted">No metrics yet</span>';
+  const when = relativeTime(hook.publishedAt, now);
+  const media = video
+    ? `<video controls playsinline${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`
+    : '<div class="unavail">Video unavailable</div>';
+  const banner = `<div class="banner">Simulated post — not published on ${esc(name)}. Real posting turns on when ${esc(name)} API keys are configured.</div>`;
+  const card = `<style>${VIDEO_CSS}</style><div class="card" aria-label="${esc(name)} post">
+<div class="head"><div class="avatar" style="background:${look.accent}" aria-hidden="true">N</div><div><div class="name">Your newsroom</div><div class="handle">${esc(look.handle)}${when ? ' · ' + esc(when) : ''}</div></div></div>
+<div class="phone">${media}<div class="cap">${title ? `<div class="vtitle">${esc(title)}</div>` : ''}${highlight(text, '#93c5fd')}</div></div>
+<div class="metrics">${metrics}</div></div>
+<div class="foot"><div>Post ID: ${esc(hook.postId)}</div><div>Published at: ${esc(hook.publishedAt)}</div><div>Published by: ${esc(hook.publishedBy)}</div><div>Article: ${esc(familyRef)}</div></div>`;
+  return shell(`Simulated ${name} post`, banner, card);
+}
+
 function renderSimPreview({ network, draft, hook, articleUrl, familyRef, now = new Date() }) {
+  if (RULES[network].kind === 'video') return renderVideoPreview({ network, draft, hook, articleUrl, familyRef, now });
   const name = RULES[network].displayName;
   const look = LOOK[network] || { accent: '#374151', handle: '@newsroom' };
   const accent = look.accent === '#111827' ? '#2563eb' : look.accent;

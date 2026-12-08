@@ -1,6 +1,6 @@
 'use strict';
 const { NETWORKS } = require('./metadata.js');
-const { validateDraft, composeText } = require('./networks.js');
+const { RULES, validateDraft, composeText } = require('./networks.js');
 const { isPosted, appendMetrics } = require('./hook.js');
 const { simulatedPublish, simulatedMetrics } = require('../../connectors/simulated.js');
 
@@ -51,6 +51,9 @@ function publish(envId, networks, now = new Date()) {
   const wanted = networks && networks.length ? networks : NETWORKS;
   for (const net of NETWORKS.filter((n) => wanted.includes(n) && s.draft[n] && s.draft[n].enabled && !isPosted(s.hook[n]))) {
     const at = now.toISOString();
+    const isVideo = RULES[net].kind === 'video';
+    const render = (s.video && s.video.render) || {};
+    if (isVideo && !render.secureUrl) { s.hook[net] = { status: 'error', error: 'NO_VIDEO' }; continue; }
     const { ok, errors } = validateDraft(net, s.draft[net], DEMO_URL);
     if (!ok) { s.hook[net] = { status: 'error', error: errors.join(','), at }; continue; }
     const res = simulatedPublish(net, composeText(net, s.draft[net], DEMO_URL), now);
@@ -58,6 +61,11 @@ function publish(envId, networks, now = new Date()) {
       status: 'posted', postId: res.postId, url: `${res.postUrl}?familyRef=demo`, publishedAt: res.publishedAt,
       publishedBy: 'demo', simulated: true, metrics: []
     };
+    if (isVideo) {
+      s.hook[net].videoUrl = render.secureUrl;
+      if (render.posterUrl) s.hook[net].posterUrl = render.posterUrl;
+      if (s.draft[net].title && RULES[net].titleMaxLength) s.hook[net].title = s.draft[net].title;
+    }
   }
   return { hook: snapshot(envId).hook };
 }
