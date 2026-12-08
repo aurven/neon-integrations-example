@@ -9,9 +9,9 @@
 
 ## Overview
 
-Social Suite phase 1: per-article, per-network social drafts generated with AI, edited and approved in the native NeonApp panel "Social (native)" (`panels/SocialSuite` in CONF `application/ui-custom/components/panels/`), stored in the article metadata, and posted when the article is published.
+Social Suite phase 1 (text) and phase 2 (video, see "Phase 2: video"): per-article, per-network social drafts generated with AI, edited and approved in the native NeonApp panel "Social (native)" (`panels/SocialSuite` in CONF `application/ui-custom/components/panels/`), stored in the article metadata, and posted when the article is published.
 
-Networks, in order: bluesky, twitter, threads, instagram, facebook, linkedin (display: Bluesky, X, Threads, Instagram, Facebook, LinkedIn). Max lengths: 300, 280, 500, 2200, 63206, 3000. Instagram requires an image.
+Text networks, in order: bluesky, twitter, threads, instagram, facebook, linkedin (display: Bluesky, X, Threads, Instagram, Facebook, LinkedIn). Max lengths: 300, 280, 500, 2200, 63206, 3000. Instagram requires an image. Phase 2 adds four video networks (tiktok, youtubeshorts, reels, vimeo), all simulated: see "Phase 2: video".
 
 ## Endpoints
 
@@ -20,9 +20,9 @@ All require the `apikey` header; non-demo calls also need a Neon environment bou
 | Method and path | Purpose |
 |---|---|
 | GET `/panels/social-suite/api/voices` | Voice presets (newsroom default, wire, tabloid, explainer, genz) |
-| GET `/panels/social-suite/api/networks` | The six networks with rules and live/simulated status |
-| GET `/panels/social-suite/api/state?familyRef=` | Article state (live, url, image), drafts, hooks (posts) |
-| POST `/panels/social-suite/api/generate` | AI drafts for all (non-posted) networks with a voice |
+| GET `/panels/social-suite/api/networks` | The ten networks (six text, four video) with rules, `kind` (`text`/`video`), `titleMaxLength` (null when none) and live/simulated status |
+| GET `/panels/social-suite/api/state?familyRef=` | Article state (live, url, image), drafts, hooks (posts), `video` (Video/Draft or null) |
+| POST `/panels/social-suite/api/generate` | AI drafts for the requested networks (default: the six text networks; the panel asks for all ten) with a voice |
 | POST `/panels/social-suite/api/regenerate` | One network, optional instruction |
 | POST `/panels/social-suite/api/validate` | Length/image validation (optional `url` counted) |
 | PUT `/panels/social-suite/api/draft` | Save edited networks' drafts (text, approved, image) |
@@ -36,7 +36,7 @@ A background job refreshes metrics of tracked posts every 15 minutes.
 
 ## Metadata
 
-`/ObjectMetadata/DistributionChannels/Social/<Network>/{Draft,Hook}`, each a JSON text. Elements: Bluesky, Twitter, Threads, Instagram, Facebook, Linkedin. `Draft` holds text, approval and image; `Hook` holds the post result (id, link, `simulated`, metrics). The DTD is in CONF `system/contents/common/rules/classify.dtd` (Social is `Invisible`, so the object panel does not show it); `<Social/>` is also added to `default.mt` in `system/contents/common/metadataTemplates` and `application/editorial-config/contents/metadata`. The write helper inserts `<Social>` when a new story lacks it. The DTD is enforced by Neon (an unknown child gives 400). Backups of edited CONF files: `<file>.bak-social`.
+`/ObjectMetadata/DistributionChannels/Social/<Network>/{Draft,Hook}`, each a JSON text. Elements: Bluesky, Twitter, Threads, Instagram, Facebook, Linkedin, plus Tiktok, Youtubeshorts, Reels, Vimeo (phase 2) and `Video` (shared video state, `Draft` only). `Draft` holds text, approval and image; `Hook` holds the post result (id, link, `simulated`, metrics). The DTD is in CONF `system/contents/common/rules/classify.dtd` (phase 2 added the four video elements and `Video`, backup `classify.dtd.bak-video`; Social is `Invisible`, so the object panel does not show it); `<Social/>` is also added to `default.mt` in `system/contents/common/metadataTemplates` and `application/editorial-config/contents/metadata`. The write helper inserts `<Social>` when a new story lacks it. The DTD is enforced by Neon (an unknown child gives 400). Backups of edited CONF files: `<file>.bak-social`.
 
 ## Live vs simulated
 
@@ -75,6 +75,7 @@ OpenSearch measures the host Mac disk. Past 95% used it makes every index read-o
 ## Known limits
 
 - Article URL may be `null` on the sandbox (Neon publish info has no URL), so posts have no article link.
+- Video networks are never posted by the webhook without a render (see "Phase 2: video").
 - The webhook first confirms the article is live (3 checks, 15 s apart) and skips it otherwise; the `/out/social/legacy` route behaves the same.
 - Webhook event "created" fires on the first publish only. For later changes use "Post now" in the panel.
 - Webhook registration is manual: re-run CONF `application/setup/example/webhooks/Webhooks.groovy` (hook `neonToSocialHook`, endpoint `/out/social`, site TheGlobe, writeback off) with `niexBaseUrl` set to a NIEx the sandbox can reach (the file default is the Render URL). Not applied by the build.
@@ -120,6 +121,71 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | B8 | Republish the story | No duplicate Bluesky post (check the Bluesky profile) | |
 | B9 | Reopen the panel later | Metrics appear and grow | |
 | B10 | Approve Threads, click "Post now" | Simulated link appears | |
+
+## Phase 2: video
+
+An article becomes a 30-45 s vertical (1080x1920) mp4 for TikTok, YouTube Shorts, Instagram Reels and Vimeo. All four are simulated; none is in `SOCIAL_LIVE_NETWORKS`. Panel: the "Video" section above the four video cards in "Social (native)". Checks to run: "Phase 2 manual checks" below. Connectors: `docs/video-connectors.md`, `docs/cloudinary-provider.md`.
+
+### Flow
+
+1. Script: the panel's "Write script" calls `video/script`. Claude writes it, OpenAI is the fallback, one retry on bad JSON. Shape `{script, beats: [{text, keywords[]}], title}`, no URL in the script. The editor may change title and script (`video/draft`).
+2. Render: "Render video" calls `video/render`, which starts a background job (`src/helpers/social/video-jobs.js`). Job steps, in order: `voicing` (ElevenLabs speech with word timings), `uploading-audio` (audio to Cloudinary, plus the main image, see below), `rendering` (Shotstack), `uploading-video` (mp4 and poster to Cloudinary), `saving` (result written to Video/Draft). Then `done` or `failed`. The panel polls `video/status` every 3 s and resumes after a reload.
+3. Attach (optional): the panel uploads the mp4 to Neon as a video object in the story's work folder, then calls `video/attach` with its familyRef. Attaching is not needed for posting.
+
+The video: a title card, the main image (zoom) plus up to four Pexels portrait clips, captions in 3-5 word chunks timed from the ElevenLabs alignment (bold white, dark outline, lower third), and an end card with the outlet name. With no main image it uses Pexels clips and cards; with no visuals at all the job fails with `No visuals found: add a main image`.
+
+### Video endpoints
+
+Same auth and `?demo=true` rules as the phase 1 endpoints (401 without auth or Neon environment, 400 without `familyRef`).
+
+| Method and path | Request | Response and errors |
+|---|---|---|
+| POST `/panels/social-suite/api/video/script` | `{familyRef, voiceId}` | `{video}`; saves script, beats, title, `status: "scripted"` (keeps an earlier render). 502 `Upstream error` if generation fails |
+| PUT `/panels/social-suite/api/video/draft` | `{familyRef, video: {script?, beats?, title?}}` | `{video, problems[]}`. Only the keys sent are changed; wrong types give 400. Saved even with problems. Status goes to `scripted` unless a render is running |
+| POST `/panels/social-suite/api/video/render` | `{familyRef}` | `{jobId, existing}`. 409 `NO_SCRIPT` (nothing saved); 409 `INVALID_SCRIPT` with `{error, problems[]}`; 503 `BUSY`; 502 otherwise. `existing: true` when a job for the article already runs |
+| GET `/panels/social-suite/api/video/status?familyRef=` | | `{job, video, lost}`. `job` = id, familyRef, status (`running`/`done`/`failed`), step, error, startedAt, finishedAt, result (`publicId`, `secureUrl`, `posterUrl`, `durationSec`, `renderedAt`). `lost: true` when Video/Draft says `rendering` but NIEx has no job for it |
+| POST `/panels/social-suite/api/video/attach` | `{familyRef, videoFamilyRef}` | `{video}` with `attachedFamilyRef` and `attachedAt`. 400 without `videoFamilyRef`; 409 `NOT_RENDERED` when there is no render |
+
+Posting a video network without a render gives the error `NO_VIDEO` (see Posting rules). Error texts shown by the panel include `Voice quota exceeded (ElevenLabs)` and `Render failed: <Shotstack message>`.
+
+`state.video` (and Video/Draft) is JSON: `{script, beats, title, voiceId, status, jobId?, error?, render?: {publicId, secureUrl, posterUrl, durationSec, renderedAt}, attachedFamilyRef?, attachedAt?}`, with status `scripted`, `rendering`, `rendered` or `failed`.
+
+### Storage
+
+- `Social/<Network>/{Draft,Hook}` for Tiktok, Youtubeshorts, Reels, Vimeo: same as the text networks. Video drafts have no image and carry a `title` (YouTube Shorts and Vimeo: the article title cut to the limit; TikTok and Reels: empty). Captions have no article link.
+- `Social/Video/Draft`: the video state above, always the last child of `Social`.
+- Caption limits: TikTok 2200; YouTube Shorts title 100 and description 5000; Reels 2200; Vimeo title 128 and description 5000 (`TITLE_TOO_LONG` on the title).
+- Cloudinary: `niex/social-video/<familyRef>/audio`, `/video` and `/image`. Demo mode uses `niex/social-video/demo` for audio and video and never calls Neon. Each render keeps its assets (public id = job id).
+- Main image: the job fetches the story's Neon rendition (`lowres`) with the job's Neon client and uploads it to the Cloudinary `/image` folder, because Shotstack needs a public URL. If that fails the job logs "main image dropped" and renders without it.
+
+### Limits
+
+- Script: at most 110 words and 900 characters (the panel counters turn red and "Render video" is disabled; the server answers `INVALID_SCRIPT`). Length 30-45 s; the soundtrack sets the real duration.
+- At most 2 renders run at once (`MAX_RUNNING`); a third gets 503 `BUSY`, there is no queue. One job per article: a second render request returns `existing: true`.
+- Finished jobs stay in memory for 1 h (`RETENTION_MS`).
+- Jobs live in NIEx memory. If the pod restarts mid-render the job is gone: `video/status` returns `lost: true` and the panel shows "The render job was lost (the server restarted). Render again." Click "Render again".
+- Shotstack runs on the stage environment: every render has a Shotstack watermark and is low priority. A production key and `SHOTSTACK_API_URL` remove it.
+
+### Posting rules
+
+- A video network needs a render (`render.secureUrl`), not an attached video. Without one the card shows "Post now" disabled ("Render a video first"); the API writes `{status: "error", error: "NO_VIDEO"}` to the hook.
+- The publish webhook skips video networks without a render (one log line, no error written), so an approved TikTok caption on an unrendered story simply is not posted. Text networks post as before.
+- A posted video hook has the phase 1 shape plus `videoUrl`, `posterUrl` and `title` (YouTube Shorts, Vimeo), `simulated: true`. The simulated preview page shows a 9:16 phone with the video (only `https://res.cloudinary.com/` URLs are played).
+
+### Demo mode
+
+`?demo=true` runs the real script and render pipeline (needs LLM, ElevenLabs, Pexels, Cloudinary and Shotstack keys) but keeps state in memory and uploads to `niex/social-video/demo`. Attach in demo stores the text `demo-video` and does not upload to Neon.
+
+### CONF changes (outside git, backups `<file>.bak-video`)
+
+- Panel `application/ui-custom/components/panels/SocialSuite/`: new `VideoSection.tsx`; changed `SocialSuitePanel.tsx`, `SocialApi.ts`, `SocialCard.tsx`, `SocialPreview.tsx`, `SocialSettings.ts`.
+- DTD `system/contents/common/rules/classify.dtd`: Social is now `(..., Linkedin?, Tiktok?, Youtubeshorts?, Reels?, Vimeo?, Video?)`; the four elements are `(Draft?, Hook?)`, `Video` is `(Draft?)`. The `default.mt` files only hold an empty `<Social/>` and need no change.
+
+### Applying on the sandbox
+
+1. DTD: run `neon applysetup` for the demorc CONF (it bounces OpenSearch and core for a few minutes). Until then Neon answers 400 to the new Social children.
+2. Panel: restart uicomponents, `kubectl --context rancher-desktop rollout restart deploy/demorc-uicomponents -n demorc`, then hard-reload NeonApp.
+3. NIEx: `npm run sandbox:up -- --neon demorc --rebuild`. The sandbox secret needs the `SHOTSTACK_*`, `CLOUDINARY_*`, `ELEVENLABS_*` and `PEXELS_APIKEY` names (names only; `sandbox:up` copies them from the environment).
 
 ## Phase 2 manual checks
 
