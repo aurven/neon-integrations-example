@@ -245,6 +245,67 @@ async function generateWithOpenAI(platform, articleData, articleUrl, options = {
 }
 
 /**
+ * Run the Claude call; on any error fall back to the OpenAI call.
+ * @returns {Promise<{text: string, provider: 'claude'|'openai'}>}
+ */
+async function withProviderFallback(claudeCall, openaiCall) {
+  try {
+    return { text: await claudeCall(), provider: 'claude' };
+  } catch (claudeError) {
+    console.warn(`[Social Media Helper] Claude generation failed: ${claudeError.message}`);
+    console.log('[Social Media Helper] Falling back to OpenAI...');
+    try {
+      return { text: await openaiCall(), provider: 'openai' };
+    } catch (openaiError) {
+      console.error(`[Social Media Helper] OpenAI generation also failed: ${openaiError.message}`);
+      throw new Error(`Both AI providers failed. Claude: ${claudeError.message}, OpenAI: ${openaiError.message}`);
+    }
+  }
+}
+
+const JSON_SYSTEM = 'You respond with valid JSON only, no additional text or markdown formatting.';
+
+/**
+ * Generate a JSON object from a free-form prompt (Claude with OpenAI fallback).
+ * Throws when the reply is not parseable JSON.
+ * @param {string} prompt
+ * @param {{system?: string, maxTokens?: number}} [opts]
+ * @returns {Promise<Object>}
+ */
+async function generateJson(prompt, { system = JSON_SYSTEM, maxTokens = 1024 } = {}) {
+  const { text } = await withProviderFallback(async () => {
+    const anthropic = getAnthropicClient();
+    if (!anthropic) throw new Error('Anthropic client not available');
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-5-5',
+      max_tokens: maxTokens,
+      temperature: 0.7,
+      system,
+      messages: [{ role: 'user', content: prompt }]
+    });
+    const block = response.content.find((b) => b.type === 'text');
+    if (!block) throw new Error('No text content in Claude response');
+    return block.text.trim();
+  }, async () => {
+    const openai = getOpenAIClient();
+    if (!openai) throw new Error('OpenAI client not available');
+    const response = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: maxTokens
+    });
+    return response.choices[0].message.content.trim();
+  });
+  const match = text.match(/```json\s*([\s\S]*?)\s*```/) || text.match(/```\s*([\s\S]*?)\s*```/);
+  try {
+    return JSON.parse(match ? match[1] : text);
+  } catch (e) {
+    throw new Error('AI response was not valid JSON');
+  }
+}
+
+/**
  * Generate social media post content using AI (Claude with OpenAI fallback)
  * @param {string} platform - Target platform (facebook, twitter, instagram, threads, bluesky)
  * @param {Object} articleData - Article data from Neon context
@@ -263,24 +324,13 @@ async function generatePostContent(platform, articleData, articleUrl, options = 
     console.log(`[Social Media Helper] Generating content for ${platform}`);
 
     let generatedContent;
-    let usedProvider = 'none';
+    let usedProvider;
 
     // Try Claude first, then fall back to OpenAI
-    try {
-      generatedContent = await generateWithClaude(platform, articleData, articleUrl, options);
-      usedProvider = 'claude';
-    } catch (claudeError) {
-      console.warn(`[Social Media Helper] Claude generation failed: ${claudeError.message}`);
-      console.log('[Social Media Helper] Falling back to OpenAI...');
-
-      try {
-        generatedContent = await generateWithOpenAI(platform, articleData, articleUrl, options);
-        usedProvider = 'openai';
-      } catch (openaiError) {
-        console.error(`[Social Media Helper] OpenAI generation also failed: ${openaiError.message}`);
-        throw new Error(`Both AI providers failed. Claude: ${claudeError.message}, OpenAI: ${openaiError.message}`);
-      }
-    }
+    ({ text: generatedContent, provider: usedProvider } = await withProviderFallback(
+      () => generateWithClaude(platform, articleData, articleUrl, options),
+      () => generateWithOpenAI(platform, articleData, articleUrl, options)
+    ));
 
     console.log(`[Social Media Helper] Successfully generated content using ${usedProvider}`);
 
@@ -496,6 +546,7 @@ function extractArticleData(neonContext) {
 
 module.exports = {
   generatePostContent,
+  generateJson,
   buildArticleUrl,
   validateContent,
   formatHashtags,
