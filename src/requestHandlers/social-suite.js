@@ -1,8 +1,8 @@
 'use strict';
 const { authenticate } = require('../helpers/auth.js');
-const { NETWORKS, readSocialMetadata } = require('../helpers/social/metadata.js');
+const { NETWORKS, TEXT_NETWORKS, readSocialMetadata, readVideoState } = require('../helpers/social/metadata.js');
 const { RULES, composeText, validateDraft, listVoices } = require('../helpers/social/networks.js');
-const { updateSocial } = require('../helpers/social/neon-write.js');
+const { updateSocial, updateVideoState } = require('../helpers/social/neon-write.js');
 const demo = require('../helpers/social/demo.js');
 const { renderSimPreview, notFoundPage, loadErrorPage } = require('../helpers/social/sim-preview.js');
 
@@ -15,6 +15,10 @@ const defaultDeps = () => ({
   generateDrafts: (...a) => require('../helpers/social/generate.js').generateDrafts(...a),
   publishNetworks: (...a) => require('../helpers/social/publish.js').publishNetworks(...a),
   refreshMetrics: (...a) => require('../helpers/social/publish.js').refreshMetrics(...a),
+  generateVideoScript: (...a) => require('../helpers/social/video-script.js').generateVideoScript(...a),
+  validateVideoScript: (...a) => require('../helpers/social/video-script.js').validateVideoScript(...a),
+  startVideoJob: (...a) => require('../helpers/social/video-jobs.js').startVideoJob(...a),
+  getVideoJobForArticle: (...a) => require('../helpers/social/video-jobs.js').getVideoJobForArticle(...a),
   now: () => new Date()
 });
 let deps = defaultDeps();
@@ -107,7 +111,7 @@ async function getState(request, reply) {
   try {
     if (ctx.demo) {
       const s = demo.state();
-      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id) });
+      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id), video: syncDemoVideo(ctx) });
     }
     const [st, xml] = await Promise.all([
       deps.getArticleState(ctx.neon, familyRef, { imageBase: '' }),
@@ -115,7 +119,7 @@ async function getState(request, reply) {
     ]);
     const { draft, hook } = readSocialMetadata(xml);
     track(ctx.env, familyRef);
-    return reply.send({ live: st.live, url: st.url, article: { title: st.article.title, imageUrl: st.article.imageUrl }, draft, hook });
+    return reply.send({ live: st.live, url: st.url, article: { title: st.article.title, imageUrl: st.article.imageUrl }, draft, hook, video: readVideoState(xml) });
   } catch (err) {
     console.error('social-suite state << ERROR:', err.message);
     return fail(reply, 502, 'Could not read article state');
@@ -167,7 +171,7 @@ async function postGenerate(request, reply) {
   try {
     const { article, url } = await articleFor(ctx, familyRef);
     const result = await deps.generateDrafts({
-      article, articleUrl: url, voiceId: voice, networks: networks && networks.length ? networks : NETWORKS
+      article, articleUrl: url, voiceId: voice, networks: networks && networks.length ? networks : TEXT_NETWORKS
     });
     return reply.send({ drafts: result.drafts, errors: result.errors });
   } catch (err) {
@@ -256,7 +260,158 @@ async function postMetricsRefresh(request, reply) {
   }
 }
 
+// ---- Video ----
+const OUTLET_NAME = 'TheGlobe';
+
+/** Video/Draft: demo memory or Neon metadata. */
+async function loadVideo(ctx, familyRef) {
+  if (ctx.demo) return demo.getVideo(ctx.env.id);
+  return readVideoState(await ctx.neon.getNodeMetadata(familyRef));
+}
+
+/** mutate(prev|null) -> next, on Video/Draft. */
+async function saveVideo(ctx, familyRef, mutate) {
+  if (ctx.demo) return demo.updateVideo(ctx.env.id, mutate);
+  return updateVideoState(ctx.neon, familyRef, mutate);
+}
+
+// Demo jobs never write state themselves: fold a finished demo job into the in-memory Video/Draft.
+function syncDemoVideo(ctx) {
+  const video = demo.getVideo(ctx.env.id);
+  if (!video || video.status !== 'rendering') return video;
+  const job = deps.getVideoJobForArticle(ctx.env.id, 'demo');
+  if (!job || job.status === 'running') return video;
+  return demo.updateVideo(ctx.env.id, (prev) => (job.status === 'done'
+    ? { ...prev, status: 'rendered', render: job.result, error: undefined }
+    : { ...prev, status: 'failed', error: job.error }));
+}
+
+const jobJson = (job) => (job ? {
+  id: job.id, familyRef: job.familyRef, status: job.status, step: job.step, error: job.error,
+  startedAt: job.startedAt, finishedAt: job.finishedAt, result: job.result
+} : null);
+
+const cleanVideoInput = (v) => ({
+  script: v.script, beats: v.beats, title: v.title
+});
+
+async function postVideoScript(request, reply) {
+  const { familyRef, voiceId } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  try {
+    const { article } = await articleFor(ctx, familyRef);
+    const { script, beats, title } = await deps.generateVideoScript({ article, voiceId, outletName: OUTLET_NAME });
+    const video = await saveVideo(ctx, familyRef, (prev) => {
+      const next = { ...(prev || {}), script, beats, title, voiceId, status: 'scripted' };
+      delete next.error;
+      return next;
+    });
+    return reply.send({ video });
+  } catch (err) {
+    console.error('social-suite video script << ERROR:', firstLine(err));
+    return fail(reply, 502, UPSTREAM_ERROR);
+  }
+}
+
+async function putVideoDraft(request, reply) {
+  const { familyRef, video } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (!video || typeof video !== 'object') return fail(reply, 400, 'video required');
+  try {
+    const input = cleanVideoInput(video);
+    const saved = await saveVideo(ctx, familyRef, (prev) => {
+      const next = { ...(prev || {}), ...input };
+      // An edit makes a finished render stale (the render itself is kept); a running job keeps its status.
+      if (!prev || prev.status !== 'rendering') next.status = 'scripted';
+      return next;
+    });
+    return reply.send({ video: saved, problems: deps.validateVideoScript(input) });
+  } catch (err) {
+    console.error('social-suite video draft << ERROR:', firstLine(err));
+    return fail(reply, 502, 'Could not save video draft');
+  }
+}
+
+async function postVideoRender(request, reply) {
+  const { familyRef } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  let started;
+  try {
+    const saved = await loadVideo(ctx, familyRef);
+    if (!saved || !saved.script) return fail(reply, 409, 'NO_SCRIPT');
+    const { article } = await articleFor(ctx, familyRef);
+    try {
+      started = deps.startVideoJob({
+        env: ctx.env, neon: ctx.neon, familyRef, demo: ctx.demo,
+        video: cleanVideoInput(saved),
+        // Shotstack fetches the image from the internet: a relative Neon rendition is of no use to it.
+        imageUrl: /^https?:\/\//i.test((article && article.imageUrl) || '') ? article.imageUrl : null,
+        outletName: OUTLET_NAME
+      });
+    } catch (err) {
+      if (err && err.code === 'INVALID_SCRIPT') return reply.status(409).send({ error: 'INVALID_SCRIPT', problems: err.problems || [] });
+      if (err && err.code === 'BUSY') return fail(reply, 503, 'BUSY');
+      throw err;
+    }
+  } catch (err) {
+    console.error('social-suite video render << ERROR:', firstLine(err));
+    return fail(reply, 502, UPSTREAM_ERROR);
+  }
+  if (!started.existing) {
+    try {
+      await saveVideo(ctx, familyRef, (prev) => {
+        const next = { ...(prev || {}), status: 'rendering', jobId: started.jobId };
+        delete next.error;
+        return next;
+      });
+    } catch (err) {
+      // The job is already running; the status route still reports it. Only the 'rendering' marker is missing.
+      console.error('social-suite video render << could not mark rendering:', firstLine(err));
+    }
+  }
+  return reply.send({ jobId: started.jobId, existing: started.existing });
+}
+
+async function getVideoStatus(request, reply) {
+  const familyRef = request.query && request.query.familyRef;
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  try {
+    const video = ctx.demo ? syncDemoVideo(ctx) : await loadVideo(ctx, familyRef);
+    const job = deps.getVideoJobForArticle(ctx.env.id, familyRef);
+    const lost = !!video && video.status === 'rendering' && !job;
+    return reply.send({ job: jobJson(job), video, lost });
+  } catch (err) {
+    console.error('social-suite video status << ERROR:', firstLine(err));
+    return fail(reply, 502, 'Could not read video state');
+  }
+}
+
+async function postVideoAttach(request, reply) {
+  const { familyRef, videoFamilyRef } = request.body || {};
+  const ctx = guard(request, reply, familyRef);
+  if (!ctx) return;
+  if (typeof videoFamilyRef !== 'string' || !videoFamilyRef.trim()) return fail(reply, 400, 'videoFamilyRef required');
+  try {
+    const attachedAt = deps.now().toISOString();
+    let notRendered = false;
+    const video = await saveVideo(ctx, familyRef, (prev) => {
+      if (!prev || !prev.render) { notRendered = true; return prev; }
+      return { ...prev, attachedFamilyRef: videoFamilyRef.trim(), attachedAt };
+    });
+    if (notRendered) return fail(reply, 409, 'NOT_RENDERED');
+    return reply.send({ video });
+  } catch (err) {
+    console.error('social-suite video attach << ERROR:', firstLine(err));
+    return fail(reply, 502, 'Could not save video state');
+  }
+}
+
 module.exports = {
+  postVideoScript, putVideoDraft, postVideoRender, getVideoStatus, postVideoAttach,
   getVoices, getNetworks, getState, getSimPreview, postGenerate, postRegenerate, postValidate, putDraft, postPublish, postMetricsRefresh,
   _setDeps, _resetForTest
 };

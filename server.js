@@ -192,7 +192,7 @@ fastify.get("/services", async function handler(request, reply) {
       { name: "Social Publisher API", endpoint: "ALL /panels/social-publisher/api/*", description: "Connector registry API: /{platform}/status, /{platform}/publish, /{platform}/metrics/{id}, /generate-post" },
       { name: "Family Audit Panel", endpoint: "GET /panels/family-audit", demoUrl: "/panels/family-audit?demo=true", description: "Vertical audit timeline for any Neon object — standard and advanced verbosity levels" },
       { name: "Podcast Panel API", endpoint: "GET /panels/podcast/api/status, POST /panels/podcast/api/regenerate", description: "Podcast job status and forced regeneration for the Transistor episode of an article (?demo=true for a simulated job)" },
-      { name: "Social Suite API", endpoint: "GET /panels/social-suite/api/{voices,networks,state}, POST .../{generate,regenerate,validate,publish,metrics/refresh}, PUT .../draft", description: "JSON API for the native Social Suite panel: AI drafts per network, draft save, publish (Bluesky live, others simulated) and metrics refresh (?demo=true for in-memory demo)" },
+      { name: "Social Suite API", endpoint: "GET /panels/social-suite/api/{voices,networks,state}, POST .../{generate,regenerate,validate,publish,metrics/refresh,video/script,video/render,video/attach}, GET .../video/status, PUT .../{draft,video/draft}", description: "JSON API for the native Social Suite panel: AI drafts per network, draft save, publish (Bluesky live, others simulated), metrics refresh and the article-to-video flow (script, async render job, status, attach) (?demo=true for in-memory demo)" },
       { name: "Social Suite Simulated Post Preview", endpoint: "GET /panels/social-suite/sim/{network}/{postId}?familyRef=", description: "HTML preview of a simulated (non-live) social post with a simulated banner, network styling and latest metrics; same apikey auth as the panel API (?demo=true for the in-memory demo)" },
       { name: "Family Audit API Proxy", endpoint: "GET /panels/family-audit/api/events", description: "Proxy for Neon metrics family_audit API with familyRef authentication" }
     ],
@@ -498,6 +498,11 @@ fastify.post("/panels/social-suite/api/validate", socialSuite.postValidate);
 fastify.put("/panels/social-suite/api/draft", socialSuite.putDraft);
 fastify.post("/panels/social-suite/api/publish", socialSuite.postPublish);
 fastify.post("/panels/social-suite/api/metrics/refresh", socialSuite.postMetricsRefresh);
+fastify.post("/panels/social-suite/api/video/script", socialSuite.postVideoScript);
+fastify.put("/panels/social-suite/api/video/draft", socialSuite.putVideoDraft);
+fastify.post("/panels/social-suite/api/video/render", socialSuite.postVideoRender);
+fastify.get("/panels/social-suite/api/video/status", socialSuite.getVideoStatus);
+fastify.post("/panels/social-suite/api/video/attach", socialSuite.postVideoAttach);
 
 // Sendgrid
 const neonExportHandlers = require("./src/requestHandlers/neon-export.js");

@@ -26,7 +26,7 @@ const store = new Map();
 function slot(envId) {
   const key = String(envId || 'demo');
   if (!store.has(key)) {
-    store.set(key, { draft: {}, hook: {} });
+    store.set(key, { draft: {}, hook: {}, video: null });
     while (store.size > MAX_ENVS) store.delete(store.keys().next().value);
   }
   return store.get(key);
@@ -70,6 +70,18 @@ function refreshMetrics(envId, now = new Date()) {
   return { hook: snapshot(envId).hook };
 }
 
+/** Demo Video/Draft: mutate(prev|null) -> next, kept in memory. */
+function updateVideo(envId, mutate) {
+  const s = slot(envId);
+  s.video = structuredClone(mutate(s.video ? structuredClone(s.video) : null));
+  return structuredClone(s.video);
+}
+
+function getVideo(envId) {
+  const s = slot(envId);
+  return s.video ? structuredClone(s.video) : null;
+}
+
 function reset() { store.clear(); }
 
-module.exports = { DEMO_URL, state, snapshot, saveDraft, publish, refreshMetrics, reset };
+module.exports = { DEMO_URL, state, snapshot, saveDraft, publish, refreshMetrics, updateVideo, getVideo, reset };
