@@ -59,7 +59,8 @@ function coded(code, message, extra) {
 }
 
 async function pipeline(job) {
-    const { video, imageUrl, outletName, demo, familyRef } = job._args;
+    const { video, outletName, demo, familyRef, imageRef, neon } = job._args;
+    let imageUrl = job._args.imageUrl;
     const folderBase = demo ? `${CLOUD_ROOT}/demo` : `${CLOUD_ROOT}/${familyRef}`;
     const audioFolder = demo ? folderBase : `${folderBase}/audio`;
     const videoFolder = demo ? folderBase : `${folderBase}/video`;
@@ -71,10 +72,23 @@ async function pipeline(job) {
     const words = wordsFromAlignment(voice.alignment);
     const durationSec = audioDuration(words);
     const captions = chunkCaptions(words);
-    const clips = await dep('pickVisuals')({ imageUrl, beats: video.beats, durationSec });
 
     job.step = 'uploading-audio';
     const audio = await cloudinary.uploadBuffer(voice.audio, `${job.id}.mp3`, { resourceType: 'video', folder: audioFolder, publicId: job.id });
+    // Neon renditions are not public: copy the main image to Cloudinary so Shotstack can fetch it.
+    if (!imageUrl && imageRef && neon && !demo) {
+        try {
+            const buf = await neon.getNodeFile(imageRef);
+            const img = await cloudinary.uploadBuffer(buf, `${job.id}-image`, { resourceType: 'image', folder: `${folderBase}/image` });
+            imageUrl = img.secureUrl;
+        } catch (err) {
+            log(job, `main image dropped: ${(err && err.message) || err}`);
+            imageUrl = null;
+        }
+    } else if (!imageUrl) {
+        log(job, 'no main image');
+    }
+    const clips = await dep('pickVisuals')({ imageUrl, beats: video.beats, durationSec });
 
     job.step = 'rendering';
     const edit = shotstack.buildVerticalEdit({
@@ -108,6 +122,8 @@ async function writeState(job, patch) {
 }
 
 async function execute(job) {
+    // Written first so the 'rendering' marker can never land after the job's own final write.
+    if (job._args.initialPatch) await writeState(job, { ...job._args.initialPatch, jobId: job.id });
     try {
         await pipeline(job);
         job.step = 'saving'; // stays 'running' until the Video/Draft write returns
@@ -147,7 +163,7 @@ function activeJobFor(envId, familyRef) {
 }
 
 /** Throws Error with code INVALID_SCRIPT (and `problems`) or BUSY. Same article already active: { jobId, existing: true }. */
-function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, outletName } = {}) {
+function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, imageRef, initialPatch, outletName } = {}) {
     const envId = env && env.id;
     const running = activeJobFor(envId, familyRef);
     if (running) return { jobId: running.id, existing: true };
@@ -164,7 +180,7 @@ function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, ou
     };
     let resolve;
     const done = new Promise((r) => { resolve = r; });
-    hidden(job, { envId, _args: { env, neon, familyRef, demo: !!demo, video, imageUrl, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
+    hidden(job, { envId, _args: { env, neon, familyRef, demo: !!demo, video, imageUrl, imageRef, initialPatch, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
     jobs.set(job.id, job);
     log(job, 'started');
     runJob(job);

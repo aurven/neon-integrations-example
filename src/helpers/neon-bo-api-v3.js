@@ -156,6 +156,17 @@ class NeonClient {
         }, `Story ${familyRef} retrieved`, true);
     }
 
+    // Binary rendition of a node's file (e.g. an image's 'lowres'), as a Buffer.
+    async getNodeFile(familyRef, rendition = 'lowres') {
+        const data = await this.makeRequest({
+            method: 'get',
+            url: `/contents/nodes/${familyRef}/files/${rendition}`,
+            headers: { 'Accept': '*/*' },
+            responseType: 'arraybuffer',
+        }, `File ${rendition} of ${familyRef} retrieved`, true);
+        return Buffer.from(data);
+    }
+
     // options.updateContextId: act in another session's update context (e.g. the editor holding the lock)
     async getNodeMetadata(familyRef, options = {}) {
         return await this.makeRequest({
@@ -774,6 +785,7 @@ module.exports = {
     getNode: (familyRef) => currentClient().getNode(familyRef),
     getStoryXml: (familyRef) => currentClient().getStoryXml(familyRef),
     getNodeMetadata: (familyRef, options) => currentClient().getNodeMetadata(familyRef, options),
+    getNodeFile: (familyRef, rendition) => currentClient().getNodeFile(familyRef, rendition),
     deleteNode: (familyRef, force) => currentClient().deleteNode(familyRef, force),
     lockNode: (familyRef) => currentClient().lockNode(familyRef),
     unlockNode: (familyRef, unlockMode, force, updateContextId) => currentClient().unlockNode(familyRef, unlockMode, force, updateContextId),

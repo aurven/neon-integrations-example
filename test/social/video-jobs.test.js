@@ -170,3 +170,48 @@ test('while Video/Draft is being written the job is running/saving and still coa
     await jobs.waitForVideoJob(a.jobId);
     assert.equal(jobs.getVideoJob(a.jobId).status, 'done');
 });
+
+test('initialPatch is written first with the jobId; a fast failure ends as failed (final write last)', async () => {
+    const mk = makeDeps({ synthesize: async () => { throw new Error('no key'); } });
+    let state = null;
+    const writes = [];
+    mk.deps.updateVideoState = async (neon, ref, mutate) => { state = mutate(state); writes.push(state.status); return state; };
+    const { job } = await run({ initialPatch: { status: 'rendering' } }, mk);
+    assert.equal(job.status, 'failed');
+    assert.deepEqual(writes, ['rendering', 'failed']);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.jobId, job.id);
+});
+
+test('initialPatch write failure is logged and the job continues', async () => {
+    const mk = makeDeps();
+    let n = 0;
+    mk.deps.updateVideoState = async (neon, ref, mutate) => { n++; if (n === 1) throw new Error('locked'); return mutate({}); };
+    const { job } = await run({ initialPatch: { status: 'rendering' } }, mk);
+    assert.equal(job.status, 'done');
+});
+
+test('imageRef: rendition fetched from Neon, uploaded to the /image folder, Cloudinary URL goes to pickVisuals', async () => {
+    const mk = makeDeps();
+    let seen; const fetched = [];
+    mk.deps.pickVisuals = async (a) => { seen = a; return [{ type: 'image', src: 'x', start: 2.5, length: 1 }]; };
+    const up = mk.deps.cloudinary.uploadBuffer;
+    const uploads = [];
+    mk.deps.cloudinary.uploadBuffer = async (buf, name, opts) => { uploads.push(opts); return opts.resourceType === 'image' ? { publicId: 'pid-i', secureUrl: 'https://c/i.jpg' } : up(buf, name, opts); };
+    const neon = { getNodeFile: async (ref) => { fetched.push(ref); return Buffer.from('jpg'); } };
+    const { job } = await run({ neon, imageUrl: null, imageRef: 'IMG1' }, mk);
+    assert.equal(job.status, 'done');
+    assert.deepEqual(fetched, ['IMG1']);
+    assert.equal(uploads.find((o) => o.resourceType === 'image').folder, 'niex/social-video/F1/image');
+    assert.equal(seen.imageUrl, 'https://c/i.jpg');
+});
+
+test('imageRef fetch failure: no image, job still renders', async () => {
+    const mk = makeDeps();
+    let seen;
+    mk.deps.pickVisuals = async (a) => { seen = a; return [{ type: 'image', src: 'x', start: 2.5, length: 1 }]; };
+    const neon = { getNodeFile: async () => { throw new Error('404'); } };
+    const { job } = await run({ neon, imageUrl: null, imageRef: 'IMG1' }, mk);
+    assert.equal(job.status, 'done');
+    assert.equal(seen.imageUrl, null);
+});
