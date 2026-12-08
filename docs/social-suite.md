@@ -132,7 +132,7 @@ An article becomes a 30-45 s vertical (1080x1920) mp4 for TikTok, YouTube Shorts
 2. Render: "Render video" calls `video/render`, which starts a background job (`src/helpers/social/video-jobs.js`). Job steps, in order: `voicing` (ElevenLabs speech with word timings), `uploading-audio` (audio to Cloudinary, plus the main image, see below), `rendering` (Shotstack), `uploading-video` (mp4 and poster to Cloudinary), `saving` (result written to Video/Draft). Then `done` or `failed`. The panel polls `video/status` every 3 s and resumes after a reload.
 3. Attach (optional): the panel uploads the mp4 to Neon as a video object in the story's work folder, then calls `video/attach` with its familyRef. Attaching is not needed for posting.
 
-The video: a title card, the main image (zoom) plus up to four Pexels portrait clips, captions in 3-5 word chunks timed from the ElevenLabs alignment (bold white, dark outline, lower third), and an end card with the outlet name. With no main image it uses Pexels clips and cards; with no visuals at all the job fails with `No visuals found: add a main image`.
+The video: a title card, the main image (zoom) plus up to four Pexels portrait clips (a lone image is cut into four sub-clips with alternating zoom/slide effects; Pexels errors are logged once per render and each search times out after 15 s), captions in 3-5 word chunks timed from the ElevenLabs alignment (bold white, dark outline, lower third), and an end card with the outlet name. With no main image it uses Pexels clips and cards; with no visuals at all the job fails with `No visuals found: add a main image`.
 
 ### Video endpoints
 
@@ -143,10 +143,10 @@ Same auth and `?demo=true` rules as the phase 1 endpoints (401 without auth or N
 | POST `/panels/social-suite/api/video/script` | `{familyRef, voiceId}` | `{video}`; saves script, beats, title, `status: "scripted"` (keeps an earlier render). 502 `Upstream error` if generation fails |
 | PUT `/panels/social-suite/api/video/draft` | `{familyRef, video: {script?, beats?, title?}}` | `{video, problems[]}`. Only the keys sent are changed; wrong types give 400. Saved even with problems. Status goes to `scripted` unless a render is running |
 | POST `/panels/social-suite/api/video/render` | `{familyRef}` | `{jobId, existing}`. 409 `NO_SCRIPT` (nothing saved); 409 `INVALID_SCRIPT` with `{error, problems[]}`; 503 `BUSY`; 502 otherwise. `existing: true` when a job for the article already runs |
-| GET `/panels/social-suite/api/video/status?familyRef=` | | `{job, video, lost}`. `job` = id, familyRef, status (`running`/`done`/`failed`), step, error, startedAt, finishedAt, result (`publicId`, `secureUrl`, `posterUrl`, `durationSec`, `renderedAt`). `lost: true` when Video/Draft says `rendering` but NIEx has no job for it |
+| GET `/panels/social-suite/api/video/status?familyRef=` | | `{job, video, lost}`. `job` = id, familyRef, status (`running`/`done`/`failed`), step, error, startedAt, finishedAt, result (`publicId`, `secureUrl`, `posterUrl`, `durationSec`, `renderedAt`). `lost: true` when Video/Draft says `rendering` but NIEx has no job for it. If the job finished but its Video/Draft write was lost or failed, status returns the merged state and retries the write once |
 | POST `/panels/social-suite/api/video/attach` | `{familyRef, videoFamilyRef}` | `{video}` with `attachedFamilyRef` and `attachedAt`. 400 without `videoFamilyRef`; 409 `NOT_RENDERED` when there is no render |
 
-Posting a video network without a render gives the error `NO_VIDEO` (see Posting rules). Error texts shown by the panel include `Voice quota exceeded (ElevenLabs)` and `Render failed: <Shotstack message>`.
+Posting a video network without a render gives the error `NO_VIDEO` (see Posting rules). Error texts shown by the panel include `Voice timing missing (ElevenLabs)`, `Voice quota exceeded (ElevenLabs)` and `Render failed: <Shotstack message>`.
 
 `state.video` (and Video/Draft) is JSON: `{script, beats, title, voiceId, status, jobId?, error?, render?: {publicId, secureUrl, posterUrl, durationSec, renderedAt}, attachedFamilyRef?, attachedAt?}`, with status `scripted`, `rendering`, `rendered` or `failed`.
 
@@ -168,7 +168,7 @@ Posting a video network without a render gives the error `NO_VIDEO` (see Posting
 
 ### Posting rules
 
-- A video network needs a render (`render.secureUrl`), not an attached video. Without one the card shows "Post now" disabled ("Render a video first"); the API writes `{status: "error", error: "NO_VIDEO"}` to the hook.
+- A video network needs a render (`render.secureUrl`), not an attached video. Without one the card shows "Post now" disabled ("Render a video first"); the API writes `{status: "error", error: "NO_VIDEO", at}` to the hook (the card shows "No video rendered yet"). Before the article is live, an approved video network shows "Posts on publish (video rendered)" or "Render a video before publishing, or post it later with Post now".
 - The publish webhook skips video networks without a render (one log line, no error written), so an approved TikTok caption on an unrendered story simply is not posted. Text networks post as before.
 - A posted video hook has the phase 1 shape plus `videoUrl`, `posterUrl` and `title` (YouTube Shorts, Vimeo), `simulated: true`. The simulated preview page shows a 9:16 phone with the video (only `https://res.cloudinary.com/` URLs are played).
 

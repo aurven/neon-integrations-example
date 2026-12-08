@@ -71,6 +71,7 @@ async function pipeline(job) {
     const voice = await dep('synthesize')(video.script);
     const words = wordsFromAlignment(voice.alignment);
     const durationSec = audioDuration(words);
+    if (!(durationSec >= 5)) throw new Error('Voice timing missing (ElevenLabs)');
     const captions = chunkCaptions(words);
 
     job.step = 'uploading-audio';
