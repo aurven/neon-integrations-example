@@ -46,3 +46,13 @@ test('rethrows non-lock errors and falsy update result', async () => {
   const neon2 = { getNodeMetadata: async () => BASE, updateNodeMetadata: async () => false };
   await assert.rejects(() => updateSocial(neon2, 'r', () => ({})), /updateNodeMetadata failed/);
 });
+
+test('updateVideoState merges via mutate(prev) and retries in the lock context', async () => {
+  const { updateVideoState } = require('../../src/helpers/social/neon-write.js');
+  const neon = fakeNeon(async (opts) => { if (!opts || !opts.updateContextId) throw lockedError('ctx-9'); });
+  const first = await updateVideoState(neon, 'r', (prev) => { assert.equal(prev, null); return { status: 'rendered', render: { secureUrl: 'u' } }; });
+  assert.equal(first.render.secureUrl, 'u');
+  assert.deepEqual(neon.calls[3], ['put', { updateContextId: 'ctx-9' }]);
+  const second = await updateVideoState(neon, 'r', (prev) => ({ ...prev, title: 't' }));
+  assert.deepEqual(second, { status: 'rendered', render: { secureUrl: 'u' }, title: 't' });
+});
