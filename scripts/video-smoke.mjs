@@ -35,7 +35,7 @@ else {
       if (got) console.log('thumbnail:', got.thumbnailUrl);
       const found = await step('cloudinary search', () => cloudinary.search({ expression: 'tags=niex-smoke', resourceType: 'video' }));
       if (found) console.log('search hits:', found.items.length, 'contains upload:', found.items.some((i) => i.publicId === up.publicId));
-      const del = await step('cloudinary deleteResource', () => cloudinary.deleteResource(up.publicId, 'video'));
+      const del = await step('cloudinary deleteResource', () => cloudinary.deleteResource(up.publicId, 'video', { invalidate: true }));
       if (del) console.log('delete result:', del.result);
     }
   }

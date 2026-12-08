@@ -6,6 +6,8 @@
  */
 const { serviceConfig } = require('../helpers/neon-env');
 
+const DEFAULT_TIMEOUT_MS = 30000;
+const MAX_POLL_FAILURES = 3;
 const DEFAULT_BASE = 'https://api.shotstack.io/edit/stage';
 
 function normaliseBaseUrl(raw) {
@@ -33,13 +35,16 @@ async function request(method, path, body, deps = {}) {
     method,
     headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(deps.timeoutMs || DEFAULT_TIMEOUT_MS),
   });
   const text = await res.text().catch(() => '');
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
   if (!res.ok) {
     const msg = (json && (json.message || json.error)) || text.slice(0, 200);
-    throw new Error(`Shotstack ${method} ${path} failed: HTTP ${res.status} ${msg}`);
+    const err = new Error(`Shotstack ${method} ${path} failed: HTTP ${res.status} ${msg}`);
+    err.status = res.status;
+    throw err;
   }
   return json || {};
 }
@@ -61,8 +66,19 @@ async function waitForRender(id, { intervalMs = 5000, timeoutMs = 300000, deps =
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const now = deps.now || Date.now;
   const start = now();
+  let failures = 0;
   for (;;) {
-    const r = await getRender(id, deps);
+    let r;
+    try {
+      r = await getRender(id, deps);
+      failures = 0;
+    } catch (e) {
+      // 4xx is permanent; network errors, timeouts and 5xx are retried up to MAX_POLL_FAILURES in a row.
+      if ((e.status >= 400 && e.status < 500) || ++failures >= MAX_POLL_FAILURES) throw e;
+      if (now() - start >= timeoutMs) throw new Error(`Shotstack render ${id} timed out after ${timeoutMs}ms (poll error: ${e.message})`);
+      await sleep(intervalMs);
+      continue;
+    }
     if (r.status === 'done') return r;
     if (r.status === 'failed') throw new Error(`Shotstack render ${id} failed: ${r.error || 'unknown error'}`);
     if (now() - start >= timeoutMs) throw new Error(`Shotstack render ${id} timed out after ${timeoutMs}ms (last status ${r.status})`);

@@ -2,12 +2,14 @@
 /**
  * Cloudinary media connector (signed uploads, Admin/Search API, delivery URLs). No SDK.
  * Config: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET.
- * Every I/O function takes an optional last `deps` arg ({ fetchImpl, envVars, now }) for tests.
+ * Every I/O function takes an optional last `deps` arg ({ fetchImpl, envVars, now, timeoutMs, uploadTimeoutMs }) for tests.
  * Audio is uploaded with resourceType 'video' (Cloudinary convention).
  */
 const crypto = require('crypto');
 const { serviceConfig } = require('../helpers/neon-env');
 
+const TIMEOUT_MS = 30000;
+const UPLOAD_TIMEOUT_MS = 120000;
 const API_ROOT = 'https://api.cloudinary.com/v1_1';
 const UNSIGNED = new Set(['file', 'api_key', 'resource_type', 'cloud_name']);
 
@@ -69,7 +71,7 @@ async function parse(res, what) {
   return json || {};
 }
 
-function signedFields(opts, deps, c) {
+function signedFields(opts, deps) {
   const { folder, publicId, tags, context } = opts;
   const fields = { timestamp: Math.floor((deps.now ? deps.now() : Date.now()) / 1000) };
   if (folder) fields.folder = folder;
@@ -89,20 +91,20 @@ async function postUpload(resourceType, fields, file, filename, deps, c) {
   form.append('signature', signature);
   if (typeof file === 'string') form.append('file', file);
   else form.append('file', new Blob([file]), filename || 'upload.bin');
-  const res = await fetchImpl(`${API_ROOT}/${c.cloudName}/${resourceType}/upload`, { method: 'POST', body: form });
+  const res = await fetchImpl(`${API_ROOT}/${c.cloudName}/${resourceType}/upload`, { method: 'POST', body: form, signal: AbortSignal.timeout(deps.uploadTimeoutMs || UPLOAD_TIMEOUT_MS) });
   return normaliseUpload(await parse(res, 'upload'));
 }
 
 async function uploadFromUrl(remoteUrl, opts = {}, deps = {}) {
   const c = requireConfig(deps);
   const resourceType = opts.resourceType || 'image';
-  return postUpload(resourceType, signedFields(opts, deps, c), remoteUrl, null, deps, c);
+  return postUpload(resourceType, signedFields(opts, deps), remoteUrl, null, deps, c);
 }
 
 async function uploadBuffer(buffer, filename, opts = {}, deps = {}) {
   const c = requireConfig(deps);
   const resourceType = opts.resourceType || 'image';
-  return postUpload(resourceType, signedFields(opts, deps, c), buffer, filename, deps, c);
+  return postUpload(resourceType, signedFields(opts, deps), buffer, filename, deps, c);
 }
 
 function basicAuth(c) {
@@ -120,6 +122,7 @@ async function search({ expression, resourceType, maxResults = 30, nextCursor } 
     method: 'POST',
     headers: { Authorization: basicAuth(c), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(deps.timeoutMs || TIMEOUT_MS),
   });
   const json = await parse(res, 'search');
   return { items: (json.resources || []).map((r) => normaliseResource(r, c.cloudName)), nextCursor: json.next_cursor || null };
@@ -130,20 +133,21 @@ async function getResource(publicId, resourceType = 'image', deps = {}) {
   const fetchImpl = deps.fetchImpl || fetch;
   const path = String(publicId).split('/').map(encodeURIComponent).join('/');
   const res = await fetchImpl(`${API_ROOT}/${c.cloudName}/resources/${resourceType}/upload/${path}`, {
-    method: 'GET', headers: { Authorization: basicAuth(c) },
+    method: 'GET', headers: { Authorization: basicAuth(c) }, signal: AbortSignal.timeout(deps.timeoutMs || TIMEOUT_MS),
   });
   return normaliseResource(await parse(res, 'getResource'), c.cloudName);
 }
 
-async function deleteResource(publicId, resourceType = 'image', deps = {}) {
+async function deleteResource(publicId, resourceType = 'image', { invalidate = false, ...deps } = {}) {
   const c = requireConfig(deps);
   const fetchImpl = deps.fetchImpl || fetch;
   const fields = { public_id: publicId, timestamp: Math.floor((deps.now ? deps.now() : Date.now()) / 1000) };
+  if (invalidate) fields.invalidate = 'true';
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
   form.append('api_key', c.apiKey);
   form.append('signature', signParams(fields, c.apiSecret));
-  const res = await fetchImpl(`${API_ROOT}/${c.cloudName}/${resourceType}/destroy`, { method: 'POST', body: form });
+  const res = await fetchImpl(`${API_ROOT}/${c.cloudName}/${resourceType}/destroy`, { method: 'POST', body: form, signal: AbortSignal.timeout(deps.timeoutMs || TIMEOUT_MS) });
   const json = await parse(res, 'destroy');
   return { result: json.result };
 }
@@ -152,7 +156,8 @@ function deliveryUrl(publicId, { resourceType = 'image', transformation, cloudNa
   const cn = cloudName || config(deps).cloudName;
   const parts = [`https://res.cloudinary.com/${cn}`, resourceType, 'upload'];
   if (transformation) parts.push(transformation);
-  parts.push(format ? `${publicId}.${format}` : publicId);
+  const encoded = String(publicId).split('/').map(encodeURIComponent).join('/');
+  parts.push(format ? `${encoded}.${format}` : encoded);
   return parts.join('/');
 }
 

@@ -25,5 +25,10 @@ Audio uploads use `resourceType: 'video'`. Uploads are signed; the secret is nev
 - Shotstack must be able to fetch every asset URL publicly. Some hosts return 403 to it (for example the `shotstack-assets` sample bucket); the render then fails with "access denied".
 - Cloudinary Search is eventually consistent: a just-uploaded asset may not appear in `search` for a short time; `getResource` is immediate.
 
+- `buildVerticalEdit` does not trim to `durationSec` (only the title length uses it): the soundtrack length sets the real video duration.
+- Searching right after an upload can return 0 hits; callers should use the upload response instead.
+- Timeouts: 30 s for Shotstack calls and Cloudinary search/get/delete, 120 s for uploads (override with `deps.timeoutMs` / `deps.uploadTimeoutMs`). `waitForRender` retries up to 3 consecutive poll failures (network, timeout, 5xx); a 4xx fails immediately.
+- `deleteResource(id, type, { invalidate: true })` also invalidates CDN copies.
+
 ## Live smoke
 `node --env-file=.env scripts/video-smoke.mjs` renders a 3 s clip, uploads it to `niex/tests` (tag `niex-smoke`), reads, searches and deletes it. Prints only ids and public URLs. Override the image with `SMOKE_IMAGE_URL`.

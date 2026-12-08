@@ -116,3 +116,30 @@ test('thumbnailUrl and deliveryUrl', () => {
   assert.equal(c.deliveryUrl('niex/a', { resourceType: 'video', cloudName: 'democloud' }), 'https://res.cloudinary.com/democloud/video/upload/niex/a');
   assert.equal(c.deliveryUrl('a', { resourceType: 'video', transformation: 'w_100', cloudName: 'democloud' }), 'https://res.cloudinary.com/democloud/video/upload/w_100/a');
 });
+
+const hang = (url, init) => new Promise((_, rej) => { const keep = setInterval(() => {}, 1000); init.signal.addEventListener('abort', () => { clearInterval(keep); rej(init.signal.reason); }); });
+
+test('hung fetches time out (upload, search, get, delete)', async () => {
+  await assert.rejects(() => c.uploadFromUrl('u', {}, { envVars, fetchImpl: hang, uploadTimeoutMs: 20 }));
+  await assert.rejects(() => c.uploadBuffer(Buffer.from('a'), 'a.mp3', {}, { envVars, fetchImpl: hang, uploadTimeoutMs: 20 }));
+  await assert.rejects(() => c.search({}, { envVars, fetchImpl: hang, timeoutMs: 20 }));
+  await assert.rejects(() => c.getResource('p', 'image', { envVars, fetchImpl: hang, timeoutMs: 20 }));
+  await assert.rejects(() => c.deleteResource('p', 'image', { envVars, fetchImpl: hang, timeoutMs: 20 }));
+});
+
+test('deliveryUrl and thumbnailUrl encode each segment, keep slashes', () => {
+  const o = { cloudName: 'democloud' };
+  assert.equal(c.deliveryUrl('my folder/a#b', { resourceType: 'video', cloudName: 'democloud' }), 'https://res.cloudinary.com/democloud/video/upload/my%20folder/a%23b');
+  assert.equal(c.thumbnailUrl('my folder/a#b', 'video', o), 'https://res.cloudinary.com/democloud/video/upload/so_0,w_480,c_fill/my%20folder/a%23b.jpg');
+});
+
+test('deleteResource invalidate is opt-in and signed', async () => {
+  let f;
+  const fetchImpl = async (u, init) => { f = init.body; return resp(200, { result: 'ok' }); };
+  await c.deleteResource('p1', 'video', { envVars, fetchImpl, now: () => 1000000, invalidate: true });
+  assert.equal(f.get('invalidate'), 'true');
+  const expected = crypto.createHash('sha1').update('invalidate=true&public_id=p1&timestamp=1000sekret-xyz').digest('hex');
+  assert.equal(f.get('signature'), expected);
+  await c.deleteResource('p1', 'video', { envVars, fetchImpl, now: () => 1000000 });
+  assert.equal(f.get('invalidate'), null);
+});
