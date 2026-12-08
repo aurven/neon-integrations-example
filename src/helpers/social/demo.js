@@ -53,7 +53,7 @@ function publish(envId, networks, now = new Date()) {
     const at = now.toISOString();
     const isVideo = RULES[net].kind === 'video';
     const render = (s.video && s.video.render) || {};
-    if (isVideo && !render.secureUrl) { s.hook[net] = { status: 'error', error: 'NO_VIDEO' }; continue; }
+    if (isVideo && !render.secureUrl) { s.hook[net] = { status: 'error', error: 'NO_VIDEO', at }; continue; }
     const { ok, errors } = validateDraft(net, s.draft[net], DEMO_URL);
     if (!ok) { s.hook[net] = { status: 'error', error: errors.join(','), at }; continue; }
     const res = simulatedPublish(net, composeText(net, s.draft[net], DEMO_URL), now);

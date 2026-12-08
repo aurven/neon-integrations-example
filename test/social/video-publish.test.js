@@ -30,6 +30,7 @@ test('Post now: bluesky posts, tiktok NO_VIDEO without render', async () => {
   assert.equal(hook.bluesky.status, 'posted');
   assert.equal(hook.tiktok.status, 'error');
   assert.equal(hook.tiktok.error, 'NO_VIDEO');
+  assert.ok(hook.tiktok.at);
 });
 
 test('with render tiktok hook has videoUrl, posterUrl, simulated', async () => {
@@ -68,7 +69,9 @@ test('webhook skips reels without render, posts bluesky, writes no error', async
 
 test('demo publish applies NO_VIDEO then posts with render', () => {
   demo.saveDraft('d', { tiktok: en('clip') });
-  assert.equal(demo.publish('d', ['tiktok']).hook.tiktok.error, 'NO_VIDEO');
+  const nv = demo.publish('d', ['tiktok']).hook.tiktok;
+  assert.equal(nv.error, 'NO_VIDEO');
+  assert.ok(nv.at);
   demo.updateVideo('d', () => ({ render: RENDER }));
   const { hook } = demo.publish('d', ['tiktok']);
   assert.equal(hook.tiktok.status, 'posted');
