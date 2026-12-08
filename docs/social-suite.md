@@ -120,3 +120,60 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | B8 | Republish the story | No duplicate Bluesky post (check the Bluesky profile) | |
 | B9 | Reopen the panel later | Metrics appear and grow | |
 | B10 | Approve Threads, click "Post now" | Simulated link appears | |
+
+## Phase 2 manual checks
+
+Phase 2 adds the Video section (article to 30-45 s vertical video) and four video networks (TikTok, YouTube Shorts, Instagram Reels, Vimeo; all simulated) to the "Social (native)" panel. Run these after the new NIEx build is deployed, the Social DTD (Video/Draft, Tiktok, Youtubeshorts, Reels, Vimeo elements) is applied, and the uicomponents pod has been restarted (done at the time of writing). Hard-reload NeonApp first (Cmd+Shift+R).
+
+Panel layout to expect: a "Posts" group (six text cards), then a "Video posts" group that starts with the "Video" section followed by four video cards. "Generate all" now generates all ten networks in one call (video captions need no script).
+
+Fill the Result column (PASS / FAIL + note), then paste the filled block of the "Results" template at the end of this section back to the chat.
+
+### C. Demo mode (`demoMode: true` in `SocialSettings.ts`, restart uicomponents with `kubectl --context rancher-desktop rollout restart deploy/demorc-uicomponents -n demorc`, hard-reload)
+
+Needs LLM, ElevenLabs, Cloudinary and Shotstack keys in NIEx; demo renders upload to `niex/social-video/demo` and never touch Neon.
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| C1 | Open any story, tab "Social (native)", scroll to "Video posts" | Heading "Video posts", the Video section with text and a "Write script" button, then four cards (TikTok, YouTube Shorts, Instagram Reels, Vimeo) with simulated badges and a grey 9:16 box "No video rendered yet" | |
+| C2 | Click "Write script" | Button shows "Writing…", then an editable Title, a Script textarea, counters such as "78/110 words" and "520/900 characters", a read-only "Beats" list, and buttons "Save script" and "Render video" | |
+| C3 | In the Script box paste text so it goes past 110 words | The words counter turns red and bold, "Render video" is disabled. Delete text until under the limits: counter normal, button enabled | |
+| C4 | Edit one word in the script, click "Save script" | Button shows "Saving…" then "Save script" is disabled again (nothing unsaved); no error | |
+| C5 | Click "Render video" | Progress bar with "Starting…", then step labels in order: "Voicing…", "Uploading audio…", "Rendering…", "Uploading video…", "Saving…" (one render takes a couple of minutes) | |
+| C6 | While rendering, switch to another tab and come back (or hard-reload and reopen the tab) | The progress bar and a step label are back without clicking anything (polling resumed) | |
+| C7 | Wait for the end | Video player (9:16, poster) with duration in seconds, buttons "Attach to article", "Render again", "Edit script". Press play: video and sound work | |
+| C8 | Look at the four video cards | The grey box is now the render poster (9:16). YouTube Shorts and Vimeo show a bold title above the caption | |
+| C9 | Click "Attach to article" | No upload is attempted in demo. "Attached to article" with the text `demo-video` | |
+| C10 | Click "Render again" then wait | Back to the progress bar and then the player again | |
+| C11 | Click "Generate all", then in TikTok click Edit | Caption has no article link; YouTube Shorts title field shows "n/100"; typing past 100 turns it into an error and unchecks Approve | |
+| C12 | Approve TikTok and click "Save drafts", then "Post now" on TikTok | TikTok shows Posted with the simulated tag and "Open simulated preview" | |
+| C13 | Click "Open simulated preview" | New tab with the "Simulated post" banner and a 9:16 phone with the video playing (controls) and the caption | |
+| C14 | Phase 1 regression: the six text cards | Generate, edit, approve, Post now on X or Threads still work as in checklist A, including the text preview with link | |
+
+### D. Live sandbox (`demoMode: false`, a real story in the demorc Neon)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| D1 | Open an unpublished story, tab "Social (native)", scroll to the Video section | "Write script" button; "Post now" is not shown on any video card (article not live) | |
+| D2 | Click "Write script", read the script, edit the title, click "Save script" | Script appears; save works without an error line | |
+| D3 | Click "Render video" and watch the label | The five step labels appear in order, ending with the player. Duration is roughly 30-45 s | |
+| D4 | Hard-reload NeonApp in the middle of a render (do this in a second run if needed) | After reopening the tab the progress bar resumes and the render completes | |
+| D5 | When rendered, click "Attach to article" | Button shows "Attaching…", then "Attached to article" with a familyRef like `<id>.<version>`. In the Neon content browser, a new video object with the title of the script appears in the work folder of the story | |
+| D6 | Click "Attach to article" error path: stop here unless you can make the upload fail (for example log out in another tab); if it fails | A red error line with the Neon message and the "Attach to article" button still there | |
+| D7 | Click "Generate all", approve TikTok and Reels, click "Save drafts" | Cards saved, "All changes saved" | |
+| D8 | Publish the story in Neon, wait a minute, reopen the panel | TikTok and Reels (rendered video exists) show Posted with the simulated tag; the preview page shows the video | |
+| D9 | Check a story with NO render: approve TikTok, save, publish the story | TikTok is not posted automatically. The card shows "Post now" disabled with the hint "Render a video first" | |
+| D10 | In that story click "Write script", "Render video", wait, then click "Post now" on TikTok | Posted (simulated), preview page shows the video | |
+| D11 | Error path: in the Video section blank the script and click "Render video" | Button stays disabled (empty script). Then paste more than 900 characters: counter red, button disabled | |
+| D12 | Failed state: with NIEx env keys for ElevenLabs temporarily wrong, or by stopping the NIEx pod mid-render and restarting it | A red box with the error text (or "The render job was lost (the server restarted). Render again.") and a "Render again" button | |
+| D13 | Click "Render again" after D12 | Back to the progress bar, then the player | |
+| D14 | Phase 1 regression: text cards | Generate, approve, publish and Post now still work on the six text networks (see checklist B) | |
+
+### Results (copy, fill, paste back)
+
+```
+Phase 2 manual checks - date: ____  build/commit: ____
+C1 _  C2 _  C3 _  C4 _  C5 _  C6 _  C7 _  C8 _  C9 _  C10 _  C11 _  C12 _  C13 _  C14 _
+D1 _  D2 _  D3 _  D4 _  D5 _  D6 _  D7 _  D8 _  D9 _  D10 _  D11 _  D12 _  D13 _  D14 _
+Notes / failures (step id, what you saw, any red error text):
+```
