@@ -86,9 +86,23 @@ test('elevenlabs provider: 401 quota_exceeded -> QuotaExceededError', async () =
   await assert.rejects(p.synthesizeChunk('hi'), QuotaExceededError);
 });
 
-test('elevenlabs provider: 402 -> QuotaExceededError', async () => {
-  const p = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, 'pay'), sleep: async () => {} });
+test('elevenlabs provider: 402 quota_exceeded -> QuotaExceededError', async () => {
+  const p = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, { detail: { status: 'quota_exceeded' } }), sleep: async () => {} });
   await assert.rejects(p.synthesizeChunk('hi'), QuotaExceededError);
+});
+
+test('elevenlabs provider: 402 paid_plan_required -> readable plan error, not quota', async () => {
+  const p = createElevenLabsProvider({ apiKey: 'k', voiceId: 'libvoice', fetchImpl: async () => resp(402, { detail: { type: 'payment_required', code: 'paid_plan_required', status: 'payment_required', message: 'Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.' } }), sleep: async () => {} });
+  await assert.rejects(p.synthesizeChunk('hi'), (e) => !(e instanceof QuotaExceededError)
+    && e.code === 'paid_plan_required'
+    && /voice libvoice/.test(e.message) && /paid plan/i.test(e.message) && /Free users cannot use library voices/.test(e.message));
+});
+
+test('synthesize: elevenlabs paid_plan_required does not fall back to openai', async () => {
+  const el = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, { detail: { type: 'payment_required', code: 'paid_plan_required', status: 'payment_required', message: 'Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.' } }), sleep: async () => {} });
+  const oa = fake('openai');
+  await assert.rejects(synthesize(TEXT, { providers: { elevenlabs: el, openai: oa }, log: () => {} }), (e) => e.code === 'paid_plan_required');
+  assert.equal(oa.calls.length, 0);
 });
 
 test('elevenlabs provider: 429 twice then 200 resolves; request shape', async () => {
@@ -141,7 +155,7 @@ test('elevenlabs without voiceId uses the default voice and is configured', asyn
   const r = await synthesize('hello world.', { providers: { elevenlabs: p, openai: oa } });
   assert.equal(r.provider, 'elevenlabs');
   assert.equal(r.fellBack, false);
-  assert.equal(seen[0], 'https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM');
+  assert.equal(seen[0], 'https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb');
   assert.equal(oa.calls.length, 0);
 });
 
@@ -181,9 +195,11 @@ test('elevenlabs synthesizeWithTimestamps: request shape, base64 audio decoded, 
   assert.deepEqual(out.alignment, alignment);
 });
 
-test('elevenlabs synthesizeWithTimestamps: 402 -> QuotaExceededError; 429 retried', async () => {
-  const q = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, 'pay'), sleep: async () => {} });
+test('elevenlabs synthesizeWithTimestamps: 402 quota -> QuotaExceededError, 402 plan -> plan error; 429 retried', async () => {
+  const q = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, { detail: { status: 'quota_exceeded' } }), sleep: async () => {} });
   await assert.rejects(q.synthesizeWithTimestamps('hi'), QuotaExceededError);
+  const pp = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => resp(402, { detail: { type: 'payment_required', code: 'paid_plan_required', status: 'payment_required', message: 'Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.' } }), sleep: async () => {} });
+  await assert.rejects(pp.synthesizeWithTimestamps('hi'), (e) => e.code === 'paid_plan_required');
   let n = 0;
   const p = createElevenLabsProvider({ apiKey: 'k', voiceId: 'v', fetchImpl: async () => { n++; return n < 3 ? resp(429, 'slow') : resp(200, { audio_base64: '', alignment: {} }); }, sleep: async () => {} });
   await p.synthesizeWithTimestamps('hi');

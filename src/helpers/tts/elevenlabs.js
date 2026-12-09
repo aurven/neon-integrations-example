@@ -3,8 +3,9 @@ const { QuotaExceededError } = require('./errors.js');
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX_TRIES = 3;
-// Premade voice (Rachel), usable with eleven_multilingual_v2; override with ELEVENLABS_VOICE_ID.
-const DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
+// Premade voice (George), usable via the API on the free plan with eleven_multilingual_v2
+// (Rachel 21m00Tcm4TlvDq8ikWAM is now refused as a library voice); override with ELEVENLABS_VOICE_ID.
+const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb';
 
 // eleven_multilingual_v2 accepts up to 10,000 chars per request (ElevenLabs models docs)
 function createElevenLabsProvider({ apiKey, voiceId: voiceIdOption, model, fetchImpl = fetch, sleep = defaultSleep }) {
@@ -20,8 +21,16 @@ function createElevenLabsProvider({ apiKey, voiceId: voiceIdOption, model, fetch
       });
       if (res.ok) return res;
       const body = await res.text().catch(() => '');
-      if (res.status === 402 || ((res.status === 401 || res.status === 429) && body.includes('quota_exceeded'))) {
+      if ((res.status === 401 || res.status === 402 || res.status === 429) && body.includes('quota_exceeded')) {
         throw new QuotaExceededError(`ElevenLabs quota exceeded (HTTP ${res.status})`);
+      }
+      if (res.status === 402) {
+        // Not a quota problem (e.g. paid_plan_required: library voices need a paid plan): no OpenAI fallback, say why.
+        const detail = detailOf(body);
+        const err = new Error(`ElevenLabs voice ${voiceId} needs a paid plan (HTTP 402 ${detail.code || 'payment_required'}): ${detail.message || body.slice(0, 200)}`);
+        err.code = detail.code || 'payment_required';
+        err.status = 402;
+        throw err;
       }
       if (res.status === 429 && attempt < MAX_TRIES) {
         await sleep(1000 * 2 ** (attempt - 1));
@@ -41,6 +50,13 @@ function createElevenLabsProvider({ apiKey, voiceId: voiceIdOption, model, fetch
     return { audio: Buffer.from(data.audio_base64 || '', 'base64'), alignment: data.alignment };
   }
   return { name: 'elevenlabs', maxChars: 10000, apiKey, configured: Boolean(apiKey), synthesizeChunk, synthesizeWithTimestamps };
+}
+
+function detailOf(body) {
+  try {
+    const d = JSON.parse(body).detail;
+    return d && typeof d === 'object' ? d : { message: typeof d === 'string' ? d : undefined };
+  } catch { return {}; }
 }
 
 module.exports = { createElevenLabsProvider };
