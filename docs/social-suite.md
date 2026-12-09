@@ -94,7 +94,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| A1 | Open any story, tab "Social (native)" | Six cards (Bluesky, X, Threads, Instagram, Facebook, LinkedIn), simulated badges, empty previews | |
+| A1 | Open any story, tab "Social (native)" | Six cards (Bluesky, X, Threads, Instagram, Facebook, LinkedIn), each with its network logo, simulated badge and empty, directly editable Post text and Hashtags fields | |
 | A2 | Click "Generate all" | Six drafts; Instagram shows the demo image; "Unsaved changes (6 networks)" | |
 | A3 | Switch voice (e.g. Tabloid) | Drafts regenerate with a different tone | |
 | A4 | In X, type beyond 280 characters | Counter turns red, Approve unchecked and disabled | |
@@ -104,7 +104,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | A8 | Per-card Regenerate with an instruction | That card's text changes | |
 | A9 | Switch to another tab and back | State re-read, drafts and posts preserved | |
 | A10 | Object panel of a story (Social block check, Task 3) | No Social block shown; saving the story works | |
-| A11 | Instagram card with an article image: open the preview image | Image loads in the browser (`/neon/api/contents/nodes/.../files/lowres`) | |
+| A11 | Instagram card with an article image: open the image thumbnail URL | Image loads in the browser (`/neon/api/contents/nodes/.../files/lowres`) | |
 
 ### B. Live sandbox (needs NIEx deployed with this code and `BLUESKY_HANDLE`/`BLUESKY_APP_PASSWORD`; `demoMode: false`; webhook registered)
 
@@ -211,7 +211,7 @@ Needs LLM, ElevenLabs, Cloudinary and Shotstack keys in NIEx; demo renders uploa
 | C8 | Look at the four video cards | The grey box is now the render poster (9:16). YouTube Shorts and Vimeo show a bold title above the caption | |
 | C9 | Click "Attach to article" | No upload is attempted in demo. "Attached to article" with the text `demo-video` | |
 | C10 | Click "Render again" then wait | Back to the progress bar and then the player again | |
-| C11 | Click "Generate all", then in TikTok click Edit | Caption has no article link; YouTube Shorts title field shows "n/100"; typing past 100 turns it into an error and unchecks Approve | |
+| C11 | Click "Generate all", then look at the TikTok card | Caption, Hashtags fields are directly editable (no Edit button, no post mockup) and the caption has no article link; YouTube Shorts title field shows "n/100"; typing past 100 turns it into an error and unchecks Approve | |
 | C12 | Approve TikTok and click "Save drafts", then "Post now" on TikTok | TikTok shows Posted with the simulated tag and "Open simulated preview" | |
 | C13 | Click "Open simulated preview" | New tab with the "Simulated post" banner and a 9:16 phone with the video playing (controls) and the caption | |
 | C14 | Phase 1 regression: the six text cards | Generate, edit, approve, Post now on X or Threads still work as in checklist A, including the text preview with link | |
