@@ -130,6 +130,7 @@ fastify.get("/services", async function handler(request, reply) {
     ],
     outbound: [
       { name: "Méthode CMS", endpoint: "POST /out/methode", description: "Export Neon content to Méthode CMS" },
+      { name: "Transistor Podcast", endpoint: "POST /out/transistor", description: "Neon article to TTS audio to Transistor.fm episode (async job; webhook answers immediately with a writeback payload). Keyless fallback: POST /out/transistor/legacy?env=<id> (insecureWebhook envs only)" },
       { name: "Méthode Images", endpoint: "POST /out/imagesToMethode", description: "Export images to Méthode CMS" },
       { name: "Sendgrid", endpoint: "POST /out/sendgrid", description: "Export content to Sendgrid email marketing" },
       { name: "Mailjet", endpoint: "POST /out/mailjet", description: "Export content to Mailjet email service" }
@@ -175,18 +176,21 @@ fastify.get("/services", async function handler(request, reply) {
     panels: [
       { name: "Trello Panel", endpoint: "GET /panels/trello", demoUrl: "/panels/trello", description: "Trello card management panel for Neon CMS iframe embedding with PostMessage API" },
       { name: "Trello API Proxy", endpoint: "ALL /panels/trello/api/*", description: "Proxy for Trello API calls with authentication" },
-      { name: "External Sources Panel", endpoint: "GET /panels/external-sources", demoUrl: "/panels/external-sources", description: "External assets panel for searching and inserting Pexels, YouTube, and DailyMotion videos into Neon CMS" },
+      { name: "External Sources Panel", endpoint: "GET /panels/external-sources", demoUrl: "/panels/external-sources", description: "External assets panel for searching and inserting Pexels, YouTube, DailyMotion videos and Transistor.fm podcast episodes into Neon CMS" },
       { name: "Pexels API Proxy", endpoint: "ALL /panels/external-sources/api/*", description: "Proxy for Pexels API calls with authentication" },
       { name: "YouTube API Proxy", endpoint: "ALL /panels/external-sources/api/youtube/*", description: "Proxy for YouTube Data API calls with authentication" },
       { name: "DailyMotion API Proxy", endpoint: "ALL /panels/external-sources/api/dailymotion/*", description: "Proxy for DailyMotion API calls with authentication" },
+      { name: "Transistor API Proxy", endpoint: "GET /panels/external-sources/api/transistor/*", description: "Read-only proxy for Transistor.fm shows and episodes (API key added server-side)" },
       { name: "Apple Podcasts Search Proxy", endpoint: "GET /panels/external-sources/api/applepodcasts/search", description: "Read-only iTunes podcast episode search for the External Sources panel (term, limit, country)" },
       { name: "Bluesky Search Proxy", endpoint: "GET /panels/external-sources/api/bluesky/search", description: "Read-only Bluesky post search for the External Sources panel (q, limit, sort, cursor; session added server-side)" },
       { name: "Méthode Panel", endpoint: "GET /panels/methode", demoUrl: "/panels/methode", description: "Méthode object management panel with PDF preview, workflow status, and Swing integration" },
+      { name: "Podcast Panel", endpoint: "GET /panels/podcast", demoUrl: "/panels/podcast?demo=true", description: "Podcast (Transistor.fm) status and force-regenerate panel for an article" },
       { name: "Méthode API Proxy", endpoint: "ALL /panels/methode/api/*", description: "Proxy for Méthode Editorial API calls with authentication and object retrieval" },
       { name: "QuickChart Panel", endpoint: "GET /panels/quickchart", demoUrl: "/panels/quickchart", description: "QuickChart.io gallery panel for browsing and importing chart examples as PNG assets into Neon CMS" },
       { name: "Social Publisher Panel", endpoint: "GET /panels/social-publisher", demoUrl: "/panels/social-publisher", description: "Unified social publishing panel for Twitter/X, Facebook, Instagram, Threads, Bluesky — with AI content generation, publication, and live metrics." },
       { name: "Social Publisher API", endpoint: "ALL /panels/social-publisher/api/*", description: "Connector registry API: /{platform}/status, /{platform}/publish, /{platform}/metrics/{id}, /generate-post" },
       { name: "Family Audit Panel", endpoint: "GET /panels/family-audit", demoUrl: "/panels/family-audit?demo=true", description: "Vertical audit timeline for any Neon object — standard and advanced verbosity levels" },
+      { name: "Podcast Panel API", endpoint: "GET /panels/podcast/api/status, POST /panels/podcast/api/regenerate", description: "Podcast job status and forced regeneration for the Transistor episode of an article (?demo=true for a simulated job)" },
       { name: "Family Audit API Proxy", endpoint: "GET /panels/family-audit/api/events", description: "Proxy for Neon metrics family_audit API with familyRef authentication" }
     ],
     webhooks: [
@@ -362,6 +366,7 @@ fastify.get("/panels/trello", panelHandlers.trelloPanelHandler);
 fastify.get("/panels/external-sources", panelHandlers.externalSourcesPanelV2Handler);
 fastify.get("/panels/methode", panelHandlers.methodePanelHandler);
 fastify.get("/panels/quickchart", panelHandlers.quickchartPanelHandler);
+fastify.get("/panels/podcast", panelHandlers.podcastPanelHandler);
 fastify.get("/panels/article-pdf", panelHandlers.articlePdfPanelHandler);
 fastify.get("/panels/article-pdf/generate", panelHandlers.generateArticlePdfHandler);
 fastify.get("/panels/ga4-analytics", panelHandlers.ga4AnalyticsPanelHandler);
@@ -393,6 +398,13 @@ fastify.register(async function (fastify) {
     method: ['GET', 'POST', 'PUT', 'DELETE'],
     url: '/panels/external-sources/api/dailymotion/*',
     handler: panelHandlers.dailymotionApiProxyHandler
+  });
+});
+fastify.register(async function (fastify) {
+  fastify.route({
+    method: ['GET'],
+    url: '/panels/external-sources/api/transistor/*',
+    handler: panelHandlers.transistorApiProxyHandler
   });
 });
 fastify.register(async function (fastify) {
@@ -455,6 +467,16 @@ fastify.get("/out/methode", methodeHandlers.getMethodeHandler);
 fastify.post("/out/methode", methodeHandlers.postMethodeHandler);
 fastify.post("/out/methode/test", methodeHandlers.postMethodeTest);
 
+const { withInsecureEnvParam } = require("./src/helpers/neon-env/insecure-webhook.js");
+// Transistor podcast
+const transistorHandlers = require("./src/requestHandlers/transistor.js");
+fastify.get("/out/transistor", transistorHandlers.getTransistorHandler);
+fastify.post("/out/transistor", transistorHandlers.postTransistorWebhook);
+fastify.get("/out/transistor/legacy", transistorHandlers.getTransistorHandler);
+fastify.post("/out/transistor/legacy", withInsecureEnvParam(transistorHandlers.postTransistorWebhookLegacy));
+fastify.get("/panels/podcast/api/status", transistorHandlers.getPodcastStatus);
+fastify.post("/panels/podcast/api/regenerate", transistorHandlers.postPodcastRegenerate);
+
 // Sendgrid
 const neonExportHandlers = require("./src/requestHandlers/neon-export.js");
 fastify.get("/out/sendgrid", neonExportHandlers.getSendgridHandler);
@@ -470,7 +492,6 @@ fastify.get("/in/neon/webhook", neonWebhookHandlers.getNeonWebhookHandler);
 fastify.post("/in/neon/webhook", neonWebhookHandlers.postNeonWebhookHandler);
 fastify.post("/in/neon/webhook/test", neonWebhookHandlers.postNeonWebhookTest);
 // Known-insecure fallback (opt-in per env via "insecureWebhook": true): env from ?env=, no apikey
-const { withInsecureEnvParam } = require("./src/helpers/neon-env/insecure-webhook.js");
 fastify.post("/in/neon/webhook/legacy", withInsecureEnvParam(neonWebhookHandlers.postNeonWebhookHandler));
 
 /**

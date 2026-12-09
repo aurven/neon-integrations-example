@@ -45,6 +45,13 @@
                 </svg>
             </button>
         </div>
+        <!-- Transistor: show picker (hidden for other providers) -->
+        <div class="es-subbar" id="esShowBar" hidden>
+            <label class="es-subbar-label" for="esShowSelect">Show</label>
+            <select id="esShowSelect" class="es-subbar-select">
+                <option value="">All shows</option>
+            </select>
+        </div>
     </header>
 
     <!-- Scrollable content -->
@@ -60,7 +67,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <span class="es-state-text">No results found. Try a different search.</span>
+            <span class="es-state-text" id="esNoResultsText">No results found. Try a different search.</span>
         </div>
 
         <!-- Grid -->
@@ -109,7 +116,10 @@ const PROVIDERS = [
     { key: 'pexels-videos',  source: 'pexels',      type: 'videos', logo: '/assets/logos/pexels.svg',      name: 'Videos',  dragAndDrop: true,  insertButton: false  },
     { key: 'youtube',        source: 'youtube',     type: 'videos', logo: '/assets/logos/youtube.svg',     name: 'Videos',  dragAndDrop: true, insertButton: false },
     { key: 'dailymotion',    source: 'dailymotion', type: 'videos', logo: '/assets/logos/dailymotion.svg', name: 'Videos',  dragAndDrop: true, insertButton: false },
+    // Transistor: episodes of the connected account (TRANSISTOR_API_KEY on NIEx), inserted as url/transistor proxy audio
+    { key: 'transistor',     source: 'transistor',  type: 'episodes', logo: '/assets/logos/transistor.svg', name: 'Podcasts', dragAndDrop: true, insertButton: true },
 ];
+const NO_RESULTS_TEXT = 'No results found. Try a different search.';
 
 // ── State ──────────────────────────────────────────────
 const state = {
@@ -121,7 +131,9 @@ const state = {
     currentQuery: '',
     isLoading: false,
     neonContext: null,
-    modalAsset: null
+    modalAsset: null,
+    transistorShowId: '',
+    transistorShows: null // [{ id, title, image }] once loaded
 };
 
 // ── State persistence ──────────────────────────────────
@@ -131,7 +143,8 @@ function persistState() {
     try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
             providerKey: PROVIDERS.find(p => p.source === state.currentSource && p.type === state.currentType)?.key || 'pexels-photos',
-            currentQuery: state.currentQuery
+            currentQuery: state.currentQuery,
+            transistorShowId: state.transistorShowId
         }));
     } catch(e) {}
 }
@@ -162,7 +175,10 @@ const els = {
     modalFields:     document.getElementById('esModalFields'),
     modalInsert:     document.getElementById('esModalInsert'),
     modalOpen:       document.getElementById('esModalOpen'),
-    modalClose:      document.getElementById('esModalClose')
+    modalClose:      document.getElementById('esModalClose'),
+    showBar:         document.getElementById('esShowBar'),
+    showSelect:      document.getElementById('esShowSelect'),
+    noResultsText:   document.getElementById('esNoResultsText')
 };
 
 // ── Helpers ────────────────────────────────────────────
@@ -251,6 +267,7 @@ function selectProvider(key, andSearch = true) {
         insertButton: provider.insertButton !== false,
     };
     updateProviderUI(provider);
+    els.showBar.hidden = provider.source !== 'transistor';
     persistState();
     if (andSearch) {
         searchAssets(state.currentQuery);
@@ -276,12 +293,15 @@ async function searchAssets(query) {
     setLoading(true);
     els.grid.innerHTML = '';
     els.noResults.style.display = 'none';
+    els.noResultsText.textContent = NO_RESULTS_TEXT;
+    els.noResultsText.classList.remove('es-error-text');
 
     try {
         let assets = [];
         if (state.currentSource === 'pexels')           assets = await fetchPexels(query);
         else if (state.currentSource === 'youtube')     assets = await fetchYouTube(query);
         else if (state.currentSource === 'dailymotion') assets = await fetchDailyMotion(query);
+        else if (state.currentSource === 'transistor')  assets = await fetchTransistor(query);
 
         if (!assets.length) { els.noResults.style.display = 'flex'; }
         else {
@@ -295,6 +315,10 @@ async function searchAssets(query) {
         }
     } catch (err) {
         console.error('Search error:', err);
+        if (state.currentSource === 'transistor') {
+            els.noResultsText.textContent = 'Could not load Transistor episodes: ' + (err.message || err);
+            els.noResultsText.classList.add('es-error-text');
+        }
         els.noResults.style.display = 'flex';
     } finally {
         setLoading(false);
@@ -354,6 +378,48 @@ async function fetchDailyMotion(query) {
     }));
 }
 
+async function loadTransistorShows() {
+    if (state.transistorShows) return state.transistorShows;
+    const data = await apiCall('transistor/v1/shows?pagination[per]=50');
+    state.transistorShows = (data.data || []).map(s => ({
+        id: String(s.id),
+        title: s.attributes?.title || ('Show ' + s.id),
+        image: s.attributes?.image_url || ''
+    }));
+    els.showSelect.innerHTML = '<option value="">All shows</option>' + state.transistorShows
+        .map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
+    if (!state.transistorShows.some(s => s.id === state.transistorShowId)) state.transistorShowId = '';
+    els.showSelect.value = state.transistorShowId;
+    return state.transistorShows;
+}
+
+async function fetchTransistor(query) {
+    const shows = await loadTransistorShows();
+    const byId = Object.fromEntries(shows.map(s => [s.id, s]));
+    let params = 'status=published&order=desc&pagination[per]=20';
+    if (state.transistorShowId) params += `&show_id=${encodeURIComponent(state.transistorShowId)}`;
+    if (query) params += `&query=${encodeURIComponent(query)}`;
+    const data = await apiCall(`transistor/v1/episodes?${params}`);
+    return (data.data || []).map(ep => {
+        const a = ep.attributes || {};
+        const show = byId[String(ep.relationships?.show?.data?.id)] || {};
+        return {
+            id: String(ep.id),
+            title: a.title || 'Untitled episode',
+            thumbnail_url: a.image_url || show.image || '',
+            channel: show.title || '',
+            publishedAt: a.published_at,
+            duration: a.duration_in_mmss || '',
+            number: a.number,
+            shareUrl: a.share_url,
+            mediaUrl: a.media_url,
+            // Matches the url/transistor type in Types.groovy: Neon imports it as a proxy audio object
+            importUrl: `https://api.transistor.fm/v1/episodes/${ep.id}`,
+            _source: 'transistor'
+        };
+    });
+}
+
 // ── Asset helpers ──────────────────────────────────────
 function getThumb(asset, size = 'medium') {
     if (state.currentSource === 'pexels') {
@@ -373,6 +439,9 @@ function getMeta(asset) {
     if (state.currentSource === 'pexels') {
         return `By ${asset.photographer || asset.user?.name || 'Unknown'}`;
     }
+    if (state.currentSource === 'transistor') {
+        return [asset.channel, asset.duration].filter(Boolean).join(' · ');
+    }
     const views = asset.viewCount ? ` · ${formatNum(asset.viewCount)} views` : '';
     return `${asset.channel || ''}${views}`;
 }
@@ -382,18 +451,20 @@ function getInsertUrl(asset) {
         if (state.currentType === 'photos') return getThumb(asset, 'original');
         return asset.url || null;
     }
+    if (state.currentSource === 'transistor') return asset.importUrl || null;
     return asset.videoUrl || asset.embedUrl || null;
 }
 
 // ── Card rendering ─────────────────────────────────────
 function renderCard(asset) {
     const isVideo = state.currentType === 'videos';
+    const isAudio = state.currentType === 'episodes';
     const thumb = esc(getThumb(asset));
     const title = esc(getTitle(asset));
     const meta  = esc(getMeta(asset));
     const data  = esc(JSON.stringify(asset));
 
-    const videoOverlay = isVideo ? `
+    const videoOverlay = (isVideo || isAudio) ? `
         <div class="es-play-icon">
             <svg viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5 3 19 12 5 21 5 3"/>
@@ -403,7 +474,9 @@ function renderCard(asset) {
     const typeBadge = `
         <div class="es-type-badge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                ${isVideo
+                ${isAudio
+                    ? '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>'
+                    : isVideo
                     ? '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>'
                     : '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>'}
             </svg>
@@ -546,8 +619,13 @@ function doInsert(asset, btn) {
 
     window.parent.postMessage({
         type: 'insert-object',
-        info: { op: 'uploadAndInsertAsset', url, targetWorkfolder: state.neonContext?.workfolderId || null }
+        info: { op: 'uploadAndInsertAsset', url, templateType: insertTemplateType(), targetWorkfolder: state.neonContext?.workfolderId || null }
     }, window.parent.origin);
+}
+
+// neonLib inserts with eomeditor TEMPLATE_TYPE[templateType]; undefined keeps its IMAGE default.
+function insertTemplateType() {
+    return state.currentSource === 'transistor' ? 'AUDIO' : undefined;
 }
 
 // ── Drag-and-drop ──────────────────────────────────────
@@ -575,7 +653,7 @@ function handleCardDragEnd(e) {
     if (e.dataTransfer.dropEffect === 'none' && state.pendingDragUrl) {
         window.parent.postMessage({
             type: 'insert-object',
-            info: { op: 'uploadAndInsertAsset', url: state.pendingDragUrl, targetWorkfolder: state.neonContext?.workfolderId || null }
+            info: { op: 'uploadAndInsertAsset', url: state.pendingDragUrl, templateType: insertTemplateType(), targetWorkfolder: state.neonContext?.workfolderId || null }
         }, window.parent.origin);
     }
     state.pendingDragUrl = null;
@@ -589,7 +667,11 @@ function openModal(asset) {
 
     els.modalTitle.textContent = title;
 
-    if (isVideo && (state.currentSource === 'youtube' || state.currentSource === 'dailymotion')) {
+    if (state.currentSource === 'transistor') {
+        const img = asset.thumbnail_url ? `<img src="${esc(asset.thumbnail_url)}" alt="${esc(title)}">` : '';
+        const audio = asset.mediaUrl ? `<audio controls preload="none" src="${esc(asset.mediaUrl)}"></audio>` : '';
+        els.modalMedia.innerHTML = `<div class="es-modal-audio">${img}${audio}</div>`;
+    } else if (isVideo && (state.currentSource === 'youtube' || state.currentSource === 'dailymotion')) {
         els.modalMedia.innerHTML = `<iframe src="${esc(asset.embedUrl)}" allowfullscreen></iframe>`;
     } else if (isVideo && state.currentSource === 'pexels') {
         const src = asset.video_files?.[1]?.link || getInsertUrl(asset) || '';
@@ -602,7 +684,12 @@ function openModal(asset) {
         ['Source', state.currentSource],
         ['Type', state.currentType.slice(0,-1)]
     ];
-    if (state.currentSource === 'pexels') {
+    if (state.currentSource === 'transistor') {
+        if (asset.channel) rows.push(['Show', asset.channel]);
+        if (asset.number) rows.push(['Episode', '#' + asset.number]);
+        if (asset.duration) rows.push(['Duration', asset.duration]);
+        if (asset.publishedAt) rows.push(['Published', new Date(asset.publishedAt).toLocaleDateString()]);
+    } else if (state.currentSource === 'pexels') {
         rows.push(['By', asset.photographer || asset.user?.name || 'Unknown']);
         if (asset.width && asset.height) rows.push(['Size', `${asset.width} × ${asset.height}`]);
     } else {
@@ -618,6 +705,8 @@ function openModal(asset) {
 
     const origUrl = state.currentSource === 'pexels'
         ? getThumb(asset, 'original')
+        : state.currentSource === 'transistor'
+        ? (asset.shareUrl || asset.mediaUrl || '')
         : (asset.videoUrl || '');
     els.modalOpen.dataset.url = origUrl;
 
@@ -667,6 +756,11 @@ function setupEvents() {
     els.searchBtn.addEventListener('click', performSearch);
     els.searchInput.addEventListener('keypress', e => { if (e.key === 'Enter') performSearch(); });
     els.clearBtn.addEventListener('click', clearSearch);
+    els.showSelect.addEventListener('change', () => {
+        state.transistorShowId = els.showSelect.value;
+        persistState();
+        searchAssets(state.currentQuery);
+    });
 
     els.modalClose.addEventListener('click', closeModal);
     els.modalBackdrop.addEventListener('click', e => { if (e.target === els.modalBackdrop) closeModal(); });
@@ -693,6 +787,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const saved = loadPersistedState();
     const initialKey = saved.providerKey || 'pexels-photos';
     const initialQuery = saved.currentQuery || '';
+    state.transistorShowId = saved.transistorShowId || '';
 
     selectProvider(initialKey, false); // set UI without searching yet
 

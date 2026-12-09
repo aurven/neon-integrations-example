@@ -63,6 +63,18 @@ function requireArg(value, name) {
 
 const segment = (value) => encodeURIComponent(value);
 
+// Per-call update-context-id override (makeRequest lets config headers win over the client default)
+function contextHeaders(options) {
+    return options && options.updateContextId ? { headers: { 'update-context-id': options.updateContextId } } : {};
+}
+
+// Update context of the session holding the lock, from a 409 CantOperateWithDifferentUpdateContextException (code 6522)
+function lockOwnerUpdateContextId(error) {
+    const body = error?.response?.data?.error;
+    if (error?.response?.status !== 409 || body?.code !== 6522) return null;
+    return body?.data?.lockInfo?.userUpdateRef?.updateContextId || null;
+}
+
 const VIEW_STATUSES = ['PREVIEW', 'STAGE', 'LIVE'];
 
 class NeonClient {
@@ -134,10 +146,22 @@ class NeonClient {
         }, `Node ${familyRef} retrieved`, true);
     }
 
-    async getNodeMetadata(familyRef) {
+    // Story content as XML (Neon has no GET /contents/nodes/{id}; content lives under /contents/story/{id})
+    async getStoryXml(familyRef) {
+        return await this.makeRequest({
+            method: 'get',
+            url: `/contents/story/${familyRef}`,
+            headers: { 'Accept': 'text/xml' },
+            responseType: 'text',
+        }, `Story ${familyRef} retrieved`, true);
+    }
+
+    // options.updateContextId: act in another session's update context (e.g. the editor holding the lock)
+    async getNodeMetadata(familyRef, options = {}) {
         return await this.makeRequest({
             method: 'get',
             url: `/contents/nodes/${familyRef}/metadata`,
+            ...contextHeaders(options),
         }, `Node metadata for ${familyRef} retrieved`, true);
     }
 
@@ -183,13 +207,14 @@ class NeonClient {
         return !!result;
     }
 
-    async updateNodeMetadata(familyRef, xmlBodyString) {
+    async updateNodeMetadata(familyRef, xmlBodyString, options = {}) {
         const result = await this.makeRequest({
             method: 'put',
             url: `/contents/nodes/${familyRef}/metadata`,
             headers: {
                 'Content-Type': 'application/xml',
-                'Accept': 'text/xml'
+                'Accept': 'text/xml',
+                ...contextHeaders(options).headers
             },
             data: xmlBodyString
         }, `Node metadata for ${familyRef} updated`);
@@ -747,12 +772,14 @@ module.exports = {
 
     // Flat API delegating to current client
     getNode: (familyRef) => currentClient().getNode(familyRef),
-    getNodeMetadata: (familyRef) => currentClient().getNodeMetadata(familyRef),
+    getStoryXml: (familyRef) => currentClient().getStoryXml(familyRef),
+    getNodeMetadata: (familyRef, options) => currentClient().getNodeMetadata(familyRef, options),
     deleteNode: (familyRef, force) => currentClient().deleteNode(familyRef, force),
     lockNode: (familyRef) => currentClient().lockNode(familyRef),
     unlockNode: (familyRef, unlockMode, force, updateContextId) => currentClient().unlockNode(familyRef, unlockMode, force, updateContextId),
     updateNodeContent: (familyRef, xmlBodyString) => currentClient().updateNodeContent(familyRef, xmlBodyString),
-    updateNodeMetadata: (familyRef, xmlBodyString) => currentClient().updateNodeMetadata(familyRef, xmlBodyString),
+    updateNodeMetadata: (familyRef, xmlBodyString, options) => currentClient().updateNodeMetadata(familyRef, xmlBodyString, options),
+    lockOwnerUpdateContextId,
     createNewStory: (options) => currentClient().createNewStory(options),
     putNode: (params) => currentClient().putNode(params),
     getSites: (options) => currentClient().getSites(options),
