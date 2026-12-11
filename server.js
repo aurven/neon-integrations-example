@@ -694,6 +694,21 @@ fastify.listen(
     console.log(`🚀 Server is running on ${address}`);
     console.log(`🔗 Neon environments: ${neonEnv.getRegistry().ids().join(', ') || '(none)'}`);
 
+    if (process.env.NODE_ENV !== 'test') {
+      const { startTokenRenewal } = require('./src/helpers/social/token-renewal');
+      const { getStore } = require('./src/helpers/social/tokens');
+      const { storeKey } = require('./src/connectors/social-auth');
+      const RENEWABLE = ['tiktok', 'youtubeshorts', 'instagram', 'linkedin'];
+      startTokenRenewal({
+        store: getStore(),
+        networks: () => {
+          const registry = require('./src/connectors/connector-registry');
+          const live = registry.networkStatus().filter((s) => s.mode === 'live').map((s) => storeKey(s.platform));
+          return [...new Set(live)].filter((k) => RENEWABLE.includes(k));
+        }
+      });
+    }
+
     // Show additional access information
     const protocol = httpsOptions.https ? 'https' : 'http';
     const defaultPort = httpsOptions.https ? 443 : 80;

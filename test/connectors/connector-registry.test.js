@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const registry = require('../../src/connectors/connector-registry');
+const { resetStoreForTests } = require('../../src/helpers/social/tokens');
 
 test('getConnector returns all expected platforms', () => {
   for (const platform of ['twitter', 'facebook', 'instagram', 'threads', 'bluesky', 'linkedin']) {
@@ -21,9 +22,9 @@ test('getConnector throws for unknown platform', () => {
   );
 });
 
-test('getAllConnectors returns 6 entries', () => {
+test('getAllConnectors returns 10 entries', () => {
   const all = registry.getAllConnectors();
-  assert.equal(all.length, 6);
+  assert.equal(all.length, 10);
 });
 
 test('networkStatus marks unconfigured as simulated', () => {
@@ -81,4 +82,60 @@ test('SOCIAL_LIVE_NETWORKS opts a configured network into live', () => withTwitt
   assert.equal(registry.networkStatus().find((s) => s.platform === 'twitter').mode, 'live');
   process.env.SOCIAL_LIVE_NETWORKS = '';
   assert.equal(registry.networkStatus().find((s) => s.platform === 'twitter').mode, 'simulated');
+}));
+
+function withVimeoKeys(fn) {
+  const keys = ['VIMEO_ACCESS_TOKEN', 'SOCIAL_LIVE_NETWORKS'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  process.env.VIMEO_ACCESS_TOKEN = 'x';
+  const restore = () => keys.forEach((k) => { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; });
+  return Promise.resolve().then(fn).finally(restore);
+}
+
+test('video network with keys but not in SOCIAL_LIVE_NETWORKS stays simulated', () => withVimeoKeys(async () => {
+  delete process.env.SOCIAL_LIVE_NETWORKS;
+  assert.equal(registry.networkStatus().find((s) => s.platform === 'vimeo').mode, 'simulated');
+  const r = await registry.publishVia('vimeo', 'hello', { video: { url: 'https://v.test/a.mp4' } });
+  assert.equal(r.simulated, true);
+  assert.match(r.postId, /^sim-vimeo-/);
+}));
+
+test('video network live when listed and configured calls connector with video opts', () => withVimeoKeys(async () => {
+  process.env.SOCIAL_LIVE_NETWORKS = 'bluesky,vimeo';
+  assert.equal(registry.networkStatus().find((s) => s.platform === 'vimeo').mode, 'live');
+  const connector = registry.getConnector('vimeo');
+  const original = connector.publish;
+  const seen = [];
+  connector.publish = async (text, opts) => { seen.push({ text, opts }); return { postId: 'v1', postUrl: 'https://vimeo.com/v1', publishedAt: 'now', visibility: 'unlisted' }; };
+  try {
+    const video = { url: 'https://v.test/a.mp4', posterUrl: 'https://v.test/a.jpg', title: 'T', articleUrl: 'https://x.test/a' };
+    const r = await registry.publishVia('vimeo', 'hello', { video });
+    assert.equal(r.simulated, false);
+    assert.equal(r.visibility, 'unlisted');
+    assert.deepEqual(seen[0].opts.video, video);
+  } finally {
+    connector.publish = original;
+  }
+}));
+
+test('networkStatus stays synchronous; tokenHealth exposes health without secrets and maps reels to instagram', () => withVimeoKeys(async () => {
+  assert.ok(Array.isArray(registry.networkStatus()));
+  const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET', 'TIKTOK_REFRESH_TOKEN'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const connector = registry.getConnector('reels');
+  const originalStatus = connector.getStatus;
+  connector.getStatus = () => ({ configured: true });
+  process.env.SOCIAL_LIVE_NETWORKS = 'bluesky,reels,vimeo';
+  const asked = [];
+  resetStoreForTests({ tokenHealth: async (k) => { asked.push(k); return Object.fromEntries(k.map((n) => [n, { ok: true, source: 'file' }])); } });
+  try {
+    const h = await registry.tokenHealth();
+    assert.deepEqual(asked, [['instagram']]);
+    assert.deepEqual(h, { reels: { ok: true, source: 'file' } });
+    assert.equal(JSON.stringify(h).includes('token'), false);
+  } finally {
+    connector.getStatus = originalStatus;
+    resetStoreForTests(null);
+    keys.forEach((k) => { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; });
+  }
 }));
