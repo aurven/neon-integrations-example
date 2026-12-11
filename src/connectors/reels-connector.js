@@ -56,7 +56,7 @@ async function publish(text, opts = {}, deps = {}) {
   return {
     success: true,
     postId,
-    postUrl: media.permalink,
+    postUrl: media.permalink || 'https://www.instagram.com/',
     publishedAt: new Date().toISOString(),
   };
 }

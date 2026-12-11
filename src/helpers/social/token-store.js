@@ -19,6 +19,7 @@ function createTokenStore({ filePath, seeds = {}, renewers = {}, now = Date.now,
   let data = null; // { [network]: Record }
   let loading = null;
   let writeError = false;
+  let writeErrorLogged = false;
   let writeChain = Promise.resolve();
   const inflight = new Map();
 
@@ -47,7 +48,10 @@ function createTokenStore({ filePath, seeds = {}, renewers = {}, now = Date.now,
       writeError = false;
     } catch (err) {
       writeError = true;
-      log(`[social-tokens] ${NOT_WRITABLE}: ${err.code || err.message}`);
+      if (!writeErrorLogged) {
+        writeErrorLogged = true;
+        log(`[social-tokens] ${NOT_WRITABLE}: ${err.code || err.message}`);
+      }
       await fs.rm(tmp, { force: true }).catch(() => {});
     }
   }
@@ -114,6 +118,15 @@ function createTokenStore({ filePath, seeds = {}, renewers = {}, now = Date.now,
     await persist();
   }
 
+  // Merges into the current in-memory record so a concurrent renewal's tokens and updatedAt survive.
+  async function updateExtra(network, patch) {
+    await ensureLoaded();
+    const current = data[network];
+    if (!current) return;
+    data[network] = { ...current, extra: { ...(current.extra || {}), ...patch } };
+    await persist();
+  }
+
   async function renewAll(networks) {
     const out = {};
     for (const network of networks) {
@@ -121,7 +134,10 @@ function createTokenStore({ filePath, seeds = {}, renewers = {}, now = Date.now,
         const rec = await load(network);
         const renewer = renewers[network];
         if (!hasToken(rec)) out[network] = 'failed: not signed in';
-        else if (!renewer || !renewer.dueDaily(rec, now())) out[network] = 'ok';
+        else if (!renewer || !renewer.dueDaily(rec, now())) {
+          const d = rec.expiresAt ? new Date(rec.expiresAt) : null;
+          out[network] = d && !Number.isNaN(d.getTime()) ? `ok until ${d.toISOString().slice(0, 10)}` : 'ok';
+        }
         else { await renewOnce(network, rec); out[network] = 'renewed'; }
       } catch (err) {
         out[network] = `failed: ${err.message}`;
@@ -136,17 +152,18 @@ function createTokenStore({ filePath, seeds = {}, renewers = {}, now = Date.now,
       const rec = await load(network);
       if (!hasToken(rec)) { out[network] = { ok: false, error: 'not signed in', source: null }; continue; }
       const extra = renewers[network]?.health ? renewers[network].health(rec, now()) || {} : {};
-      const error = rec.lastError || (writeError ? NOT_WRITABLE : extra.warning);
+      const error = rec.lastError || (writeError ? NOT_WRITABLE : undefined);
       const h = { ok: !rec.lastError && !writeError, source: rec.source };
       if (rec.expiresAt !== undefined) h.expiresAt = rec.expiresAt;
       if (extra.needsSignInBy !== undefined) h.needsSignInBy = extra.needsSignInBy;
       if (error) h.error = error;
+      if (extra.warning) h.warning = extra.warning;
       out[network] = h;
     }
     return out;
   }
 
-  return { getToken, getRecord, saveRecord, renewAll, tokenHealth };
+  return { getToken, getRecord, saveRecord, updateExtra, renewAll, tokenHealth };
 }
 
 module.exports = { createTokenStore, hashSeed };

@@ -263,6 +263,7 @@ Nothing posts for real until a network is (1) signed in, (2) listed in `SOCIAL_L
 
 - Developer app: developers.tiktok.com, create an app, add the "Content Posting API" product and the scopes `user.info.basic` and `video.publish`. Add the redirect URI above.
 - Keys: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. Sign in: `npm run social:auth -- tiktok`, paste `TIKTOK_REFRESH_TOKEN`.
+- Enable `tiktok` live in ONE deployment only: local dev and the sandbox share the same refresh token, and the first refresh invalidates the other.
 - Private until audit: an unaudited app can only post with `TIKTOK_PRIVACY=SELF_ONLY` (default) and the posting TikTok account must itself be set to private until the audit passes. Default upload is `FILE_UPLOAD`; `TIKTOK_PULL_FROM_URL=true` needs a verified domain.
 - Add `tiktok` to `SOCIAL_LIVE_NETWORKS`.
 
