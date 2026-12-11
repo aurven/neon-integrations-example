@@ -248,3 +248,66 @@ C1 _  C2 _  C3 _  C4 _  C5 _  C6 _  C7 _  C8 _  C9 _  C10 _  C11 _  C12 _  C13 _
 D1 _  D2 _  D3 _  D4 _  D5 _  D6 _  D7 _  D8 _  D9 _  D10 _  D11 _  D12 _  D13 _  D14 _
 Notes / failures (step id, what you saw, any red error text):
 ```
+
+## Going live (video networks and LinkedIn)
+
+Nothing posts for real until a network is (1) signed in, (2) listed in `SOCIAL_LIVE_NETWORKS` and (3) the sandbox is redeployed. Common steps for every network:
+
+- Redirect URI to register in each developer app: `http://localhost:8765/callback` (the CLI listens there; use `--port` to change it and register the same port).
+- Put the app keys in `.env` (see `.env.example`), then run `npm run social:auth -- <network>`. The browser opens, you sign in, and the CLI prints the `.env` lines to paste (never the client secret). If a `data/` directory exists in the working directory it also writes `data/social/tokens.json`, so a pasted value is not re-seeded.
+- `npm run social:auth -- <network> --dry-run` only prints the authorize URL and exits.
+- Add the network id to `SOCIAL_LIVE_NETWORKS` (comma list, e.g. `bluesky,linkedin,tiktok,youtubeshorts,reels,vimeo`).
+- Redeploy: `npm run sandbox:up -- --neon demorc`.
+
+### TikTok
+
+- Developer app: developers.tiktok.com, create an app, add the "Content Posting API" product and the scopes `user.info.basic` and `video.publish`. Add the redirect URI above.
+- Keys: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. Sign in: `npm run social:auth -- tiktok`, paste `TIKTOK_REFRESH_TOKEN`.
+- Private until audit: an unaudited app can only post with `TIKTOK_PRIVACY=SELF_ONLY` (default) and the posting TikTok account must itself be set to private until the audit passes. Default upload is `FILE_UPLOAD`; `TIKTOK_PULL_FROM_URL=true` needs a verified domain.
+- Add `tiktok` to `SOCIAL_LIVE_NETWORKS`.
+
+### YouTube Shorts
+
+- Developer app: Google Cloud console, enable "YouTube Data API v3", create an OAuth client (type Web application) with the redirect URI above, scope `youtube.upload`.
+- Keys: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`. Sign in: `npm run social:auth -- youtube`, paste `YOUTUBE_REFRESH_TOKEN`.
+- Private until review: uploads are `private` by default (`YOUTUBE_PRIVACY`). The OAuth consent screen must be "In production"; in "Testing" refresh tokens expire after 7 days.
+- Add `youtubeshorts` to `SOCIAL_LIVE_NETWORKS`.
+
+### Instagram Reels
+
+- Uses the existing Facebook-login Instagram connector: a Business/Creator account linked to a Facebook Page, `INSTAGRAM_ACCOUNT_ID` and `INSTAGRAM_ACCESS_TOKEN`. Needs `instagram_content_publish`.
+- Optional renewal: `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` from the Meta app (needed only if the token expires).
+- No redirect flow: get a short-lived token from the Graph API Explorer, then `npm run social:auth -- instagram --token <short-lived>` exchanges it for a long-lived one and prints `INSTAGRAM_ACCESS_TOKEN`.
+- Private until app review: an app in development mode only posts for accounts with a role on the app.
+- Add `reels` to `SOCIAL_LIVE_NETWORKS`.
+
+### Vimeo
+
+- No sign-in: in the Vimeo developer site create an app and a personal access token with scopes `upload public`; set `VIMEO_ACCESS_TOKEN` (`npm run social:auth -- vimeo` prints this reminder).
+- Videos are `unlisted` by default (`VIMEO_PRIVACY`): only people with the link see them.
+- Add `vimeo` to `SOCIAL_LIVE_NETWORKS`.
+
+### LinkedIn
+
+- Developer app: linkedin.com/developers, create an app linked to a Company Page, add the products "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect" (scopes `openid profile w_member_social`). Add the redirect URI above.
+- Keys: `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`. Sign in: `npm run social:auth -- linkedin`, paste `LINKEDIN_ACCESS_TOKEN` and `LINKEDIN_TOKEN_EXPIRES_AT`. The token lasts about 60 days and is not renewable: the panel warns 14 days before, re-run the sign-in.
+- Posts go to the signed-in person by default; an organization needs an approved app and `LINKEDIN_AUTHOR=urn:li:organization:<id>`.
+- Add `linkedin` to `SOCIAL_LIVE_NETWORKS`.
+
+### Live manual checks (L1-L5)
+
+Prerequisite: the network is signed in, listed in `SOCIAL_LIVE_NETWORKS`, the sandbox is redeployed, and the Social panel shows the network as live (no "simulated" tag). Use a story with an approved draft for the network (video networks: render the video first).
+
+1. **L1 TikTok.** Social panel, "TikTok" card, enable it, click "Post now" on the card. Open the posted link signed in as the test TikTok account. Expected: the video is there, visible only to you (private), the caption matches the draft, and the panel notes "Visible only to the account owner".
+2. **L2 YouTube Shorts.** "YouTube Shorts" card, "Post now". Open the link signed in as the channel owner. Expected: a private Short with the draft title, the caption plus the article link and `#Shorts`.
+3. **L3 Instagram Reels.** "Reels" card, "Post now". Open the link signed in as the Instagram test account. Expected: the Reel is on the profile with the caption.
+4. **L4 Vimeo.** "Vimeo" card, "Post now". Open the link signed in as the Vimeo account. Expected: an unlisted video named like the draft title, with the caption as description (it may show "transcoding" for a minute).
+5. **L5 LinkedIn.** "LinkedIn" card, "Post now". Open the link signed in as the test LinkedIn account. Expected: a post on the member's feed with the draft text and the article link.
+
+For each: after posting, the card shows the link and no red error; clicking "Post now" again does not create a second post. Results template:
+
+```
+Going live checks - date: ____  build/commit: ____
+L1 _  L2 _  L3 _  L4 _  L5 _
+Notes / failures (check id, what you saw, any red error text):
+```
