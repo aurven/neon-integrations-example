@@ -1,6 +1,6 @@
 'use strict';
-const { VIDEO_NETWORKS } = require('../helpers/social/metadata');
-const { RULES } = require('../helpers/social/networks');
+const { storeKey } = require('./social-auth');
+const { getStore } = require('../helpers/social/tokens');
 const { simulatedPublish, simulatedMetrics } = require('./simulated');
 
 const connectors = {
@@ -10,7 +10,14 @@ const connectors = {
   instagram: require('./instagram-connector'),
   facebook:  require('./facebook-connector'),
   linkedin:  require('./linkedin-connector'),
+  tiktok:        require('./tiktok-connector'),
+  youtubeshorts: require('./youtubeshorts-connector'),
+  reels:         require('./reels-connector'),
+  vimeo:         require('./vimeo-connector'),
 };
+
+// Platforms whose credentials live in the token store (reels shares the instagram key).
+const TOKEN_PLATFORMS = ['linkedin', 'tiktok', 'youtubeshorts', 'reels', 'instagram'];
 
 function getConnector(platform) {
   const connector = connectors[platform];
@@ -29,20 +36,24 @@ function liveNetworks() {
 }
 const isLive = (connector) => liveNetworks().includes(connector.platform) && connector.getStatus().configured === true;
 
-// Video networks have no connector yet: always simulated, whatever SOCIAL_LIVE_NETWORKS says.
 function networkStatus() {
-  const text = getAllConnectors().map((c) => ({
+  return getAllConnectors().map((c) => ({
     platform: c.platform,
     displayName: c.displayName,
     mode: isLive(c) ? 'live' : 'simulated'
   }));
-  const video = VIDEO_NETWORKS.map((platform) => ({ platform, displayName: RULES[platform].displayName, mode: 'simulated' }));
-  return [...text, ...video];
+}
+
+// Token health per live platform that uses the token store. Metadata only, no secrets.
+async function tokenHealth() {
+  const platforms = TOKEN_PLATFORMS.filter((p) => isLive(connectors[p]));
+  if (!platforms.length) return {};
+  const keys = [...new Set(platforms.map(storeKey))];
+  const byKey = await getStore().tokenHealth(keys);
+  return Object.fromEntries(platforms.filter((p) => byKey[storeKey(p)]).map((p) => [p, byKey[storeKey(p)]]));
 }
 
 async function publishVia(platform, text, opts = {}) {
-  // Video networks have no connector yet: always simulated.
-  if (VIDEO_NETWORKS.includes(platform)) return simulatedPublish(platform, text);
   const connector = getConnector(platform);
   if (!isLive(connector)) return simulatedPublish(platform, text);
   // opts.loadImage (optional): resolves the post image ({ buffer, contentType, alt } or null), only for live posts.
@@ -64,4 +75,4 @@ async function metricsVia(platform, postId, publishedAt) {
   };
 }
 
-module.exports = { getConnector, getAllConnectors, networkStatus, publishVia, metricsVia };
+module.exports = { getConnector, getAllConnectors, networkStatus, tokenHealth, publishVia, metricsVia };

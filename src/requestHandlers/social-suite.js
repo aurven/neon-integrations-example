@@ -91,9 +91,14 @@ async function getNetworks(request, reply) {
   // Demo never posts for real: every network is simulated there.
   const demoMode = isDemo(request, request.query && request.query.familyRef);
   const modes = Object.fromEntries(registry.networkStatus().map((s) => [s.platform, demoMode ? 'simulated' : s.mode]));
+  let health = null;
+  if (!demoMode) {
+    try { health = await registry.tokenHealth(); } catch (err) { console.warn(`[social] token health unavailable: ${String(err.message).split('\n')[0]}`); }
+  }
   return reply.send({
     networks: NETWORKS.map((platform) => ({
       platform,
+      ...(health && health[platform] ? { tokenHealth: health[platform] } : {}),
       displayName: RULES[platform].displayName,
       mode: modes[platform] || 'simulated',
       maxLength: RULES[platform].maxLength,
