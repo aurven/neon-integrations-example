@@ -58,7 +58,7 @@ test('state reads article and metadata through the env client', async () => {
   const reply = fakeReply();
   await h.getState(req({ query: { familyRef: 'f1' } }), reply);
   assert.equal(reply.code, 200);
-  assert.deepEqual(reply.body, { live: true, url: 'https://x/a', article: { title: 'T', imageUrl: '/neon/api/i' }, draft: {}, hook: {}, video: null });
+  assert.deepEqual(reply.body, { live: true, url: 'https://x/a', article: { title: 'T', imageUrl: '/neon/api/i', images: [] }, draft: {}, hook: {}, video: null });
 });
 
 test('publish refuses when not live (409 body)', async () => {

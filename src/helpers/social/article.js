@@ -4,19 +4,46 @@ const cheerio = require('cheerio');
 const collapse = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const paragraphs = ($, el) => $(el).find('p').map((i, p) => collapse($(p).text())).get().filter(Boolean);
 
-/** Story XML -> { title, summary, body, imageRef }. imageRef = family ref of the first web-image in the story (fileref ?uuid=). */
+const uuidOf = (fileref) => {
+  const m = /[?&]uuid=([^&]+)/.exec(fileref || '');
+  return m ? decodeURIComponent(m[1]) : null;
+};
+
+/**
+ * Every picture in the content, story first then the rest of the doc (teaser), in document order:
+ * [{ ref, caption }]. One web-image-group holds several crops of the same uuid; a uuid is listed once.
+ */
+function contentImages($) {
+  const seen = new Set();
+  const images = [];
+  const scopes = [$('story').first(), $.root()];
+  for (const scope of scopes) {
+    scope.find('web-image[fileref]').each((i, el) => {
+      const ref = uuidOf($(el).attr('fileref'));
+      if (!ref || seen.has(ref)) return;
+      seen.add(ref);
+      const group = $(el).closest('web-image-group');
+      const caption = group.length ? collapse(group.find('web-image-caption caption').first().text()) : '';
+      images.push({ ref, caption });
+    });
+  }
+  return images;
+}
+
+/** Story XML -> { title, summary, body, imageRef, images }. imageRef = family ref of the first image (fileref ?uuid=). */
 function articleFromStoryXml(xml) {
   const $ = cheerio.load(String(xml || ''), { xmlMode: true });
   const story = $('story').first();
   const title = collapse(story.find('headline').first().text());
   const summary = collapse(story.find('summary').first().text());
   const body = story.children('text').map((i, t) => paragraphs($, t).join('\n\n')).get().join('\n\n');
+  const images = contentImages($);
   let imageRef = null;
   story.find('web-image[fileref]').each((i, el) => {
-    const m = /[?&]uuid=([^&]+)/.exec($(el).attr('fileref') || '');
-    if (m) { imageRef = decodeURIComponent(m[1]); return false; }
+    const ref = uuidOf($(el).attr('fileref'));
+    if (ref) { imageRef = ref; return false; }
   });
-  return { title, summary, body, imageRef };
+  return { title, summary, body, imageRef, images };
 }
 
 // Browser-loadable rendition through the Neon core API (same /neon/api prefix as the gateway). `base` prefixes it when absolute is needed.
@@ -56,6 +83,7 @@ async function getArticleState(neon, familyRef, { imageBase = '' } = {}) {
   const { imageRef, ...article } = articleFromStoryXml(xml);
   article.imageRef = imageRef;
   article.imageUrl = imageUrlFor(imageRef, imageBase);
+  article.images = (article.images || []).map((img) => ({ ...img, url: imageUrlFor(img.ref, imageBase) }));
   return { live: isLivePublishInfos((node && node.publishInfos) || {}), url, article };
 }
 

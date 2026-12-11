@@ -352,9 +352,39 @@ function getStatus() {
   return { configured: true, handle: serviceConfig('bluesky').handle };
 }
 
+// Bluesky rejects image blobs over 1,000,000 bytes.
+const MAX_BLOB_BYTES = 976560;
+
+async function uploadBlob(buffer, contentType) {
+  const session = await getSession();
+  const response = await axios.post(`${BLUESKY_API_URL}/com.atproto.repo.uploadBlob`, buffer, {
+    headers: { 'Authorization': `Bearer ${session.accessJwt}`, 'Content-Type': contentType },
+    maxBodyLength: Infinity,
+  });
+  return response.data.blob;
+}
+
+/** { buffer, contentType, alt } -> app.bsky.embed.images embed, or null when there is nothing usable to attach. */
+async function buildImageEmbed(image, upload = uploadBlob) {
+  if (!image || !image.buffer || !image.contentType) return null;
+  if (image.buffer.length > MAX_BLOB_BYTES) {
+    console.log(`[Bluesky] image skipped: ${image.buffer.length} bytes is over the ${MAX_BLOB_BYTES}-byte limit`);
+    return null;
+  }
+  const blob = await upload(image.buffer, image.contentType);
+  return { $type: 'app.bsky.embed.images', images: [{ alt: image.alt || '', image: blob }] };
+}
+
 async function publish(text, options = {}) {
   const richText = parseRichText(text);
-  const result = await publishPost(richText.text, { facets: richText.facets, ...options });
+  const { image, ...rest } = options;
+  let embed = null;
+  try {
+    embed = await buildImageEmbed(image);
+  } catch (err) {
+    console.error('[Bluesky] image upload failed, posting without image:', err.response?.data || err.message);
+  }
+  const result = await publishPost(richText.text, { facets: richText.facets, ...rest, ...(embed ? { images: embed.images } : {}) });
   return { success: result.success, postId: result.postUri, postUrl: result.postUrl, publishedAt: result.publishedAt };
 }
 
@@ -363,6 +393,8 @@ async function getMetrics(postId) {
 }
 
 module.exports = {
+  buildImageEmbed,
+  MAX_BLOB_BYTES,
   // existing exports (keep for backward compatibility)
   authenticate,
   refreshSession,

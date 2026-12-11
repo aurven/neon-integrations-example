@@ -3,6 +3,7 @@ const { NETWORKS, readSocialMetadata, readVideoState } = require('./metadata.js'
 const { RULES, validateDraft, composeText } = require('./networks.js');
 const { isPosted, appendMetrics } = require('./hook.js');
 const { updateSocial } = require('./neon-write.js');
+const { loadPostImage } = require('./post-image.js');
 
 const METRICS_MIN_AGE_MS = 10 * 60 * 1000;
 const LEDGER_TTL_MS = 24 * 60 * 60 * 1000;
@@ -81,7 +82,11 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
           patch[net] = { status: 'error', error: errors.join(','), at };
           continue;
         }
-        const res = await d.publishVia(net, composeText(net, draft[net], state.url));
+        // Lazy: only a live connector asks for the bytes; simulated posts keep just the URL in the draft.
+        const imageUrl = !isVideo && RULES[net].supportsImage ? draft[net].imageUrl : null;
+        const images = (state.article && state.article.images) || [];
+        const loadImage = () => loadPostImage({ neon, imageUrl, images });
+        const res = await d.publishVia(net, composeText(net, draft[net], state.url), { loadImage });
         patch[net] = {
           status: 'posted', postId: res.postId, url: res.simulated ? `${res.postUrl}?familyRef=${encodeURIComponent(familyRef)}` : res.postUrl, publishedAt: res.publishedAt,
           publishedBy, simulated: !!res.simulated, metrics: []

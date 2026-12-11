@@ -98,6 +98,7 @@ async function getNetworks(request, reply) {
       mode: modes[platform] || 'simulated',
       maxLength: RULES[platform].maxLength,
       requiresImage: RULES[platform].requiresImage,
+      supportsImage: !!RULES[platform].supportsImage,
       kind: RULES[platform].kind,
       titleMaxLength: RULES[platform].titleMaxLength || null
     }))
@@ -111,7 +112,7 @@ async function getState(request, reply) {
   try {
     if (ctx.demo) {
       const s = demo.state();
-      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl }, ...demo.snapshot(ctx.env.id), video: syncDemoVideo(ctx, familyRef) });
+      return reply.send({ live: s.live, url: s.url, article: { title: s.article.title, imageUrl: s.article.imageUrl, images: s.article.images || [] }, ...demo.snapshot(ctx.env.id), video: syncDemoVideo(ctx, familyRef) });
     }
     const [st, xml] = await Promise.all([
       deps.getArticleState(ctx.neon, familyRef, { imageBase: '' }),
@@ -119,7 +120,7 @@ async function getState(request, reply) {
     ]);
     const { draft, hook } = readSocialMetadata(xml);
     track(ctx.env, familyRef);
-    return reply.send({ live: st.live, url: st.url, article: { title: st.article.title, imageUrl: st.article.imageUrl }, draft, hook, video: readVideoState(xml) });
+    return reply.send({ live: st.live, url: st.url, article: { title: st.article.title, imageUrl: st.article.imageUrl, images: st.article.images || [] }, draft, hook, video: readVideoState(xml) });
   } catch (err) {
     console.error('social-suite state << ERROR:', err.message);
     return fail(reply, 502, 'Could not read article state');
