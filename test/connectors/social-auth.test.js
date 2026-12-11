@@ -137,3 +137,19 @@ test('index shares one store key for reels and instagram', () => {
 test('services: linkedin configured with access token only', () => {
   assert.deepEqual(missingServiceFields('linkedin', ['accessToken'], { envVars: { LINKEDIN_ACCESS_TOKEN: 'x' } }), []);
 });
+
+test('instagram renew on neverExpires record makes no calls', async () => {
+  const { calls, fetchImpl } = stub([]);
+  const rec = { accessToken: 'IT', extra: { neverExpires: true } };
+  const out = await auth.instagram.renew(rec, { fetchImpl, envVars: IG_ENV, now: () => NOW });
+  assert.deepEqual(out, rec);
+  assert.equal(calls.length, 0);
+});
+
+test('instagram renew keeps expiresAt when response omits expires_in', async () => {
+  const { fetchImpl } = stub([{ body: { access_token: 'IT2' } }]);
+  const exp = NOW + 5 * DAY;
+  const out = await auth.instagram.renew({ accessToken: 'IT', expiresAt: exp }, { fetchImpl, envVars: IG_ENV, now: () => NOW });
+  assert.equal(out.accessToken, 'IT2');
+  assert.equal(out.expiresAt, exp);
+});
