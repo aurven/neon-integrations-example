@@ -86,11 +86,15 @@ async function publishNetworks({ neon, envId = 'default', familyRef, networks, p
         const imageUrl = !isVideo && RULES[net].supportsImage ? draft[net].imageUrl : null;
         const images = (state.article && state.article.images) || [];
         const loadImage = () => loadPostImage({ neon, imageUrl, images });
-        const res = await d.publishVia(net, composeText(net, draft[net], state.url), { loadImage });
+        const opts = isVideo
+          ? { video: { url: render.secureUrl, posterUrl: render.posterUrl, title: draft[net].title, articleUrl: state.url } }
+          : { loadImage };
+        const res = await d.publishVia(net, composeText(net, draft[net], state.url), opts);
         patch[net] = {
           status: 'posted', postId: res.postId, url: res.simulated ? `${res.postUrl}?familyRef=${encodeURIComponent(familyRef)}` : res.postUrl, publishedAt: res.publishedAt,
           publishedBy, simulated: !!res.simulated, metrics: []
         };
+        if (res.visibility) patch[net].visibility = res.visibility;
         if (isVideo) {
           patch[net].videoUrl = render.secureUrl;
           if (render.posterUrl) patch[net].posterUrl = render.posterUrl;

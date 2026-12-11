@@ -48,9 +48,10 @@ test('validateDraft flags a youtubeshorts title over 100 chars', () => {
   assert.ok(bad.errors.includes('TITLE_TOO_LONG'));
 });
 
-test('networkStatus reports simulated for all video networks even if listed in SOCIAL_LIVE_NETWORKS', () => {
-  const saved = process.env.SOCIAL_LIVE_NETWORKS;
-  process.env.SOCIAL_LIVE_NETWORKS = 'bluesky,tiktok,youtubeshorts,reels,vimeo';
+test('video networks listed in SOCIAL_LIVE_NETWORKS but not configured stay simulated', () => {
+  const saved = { l: process.env.SOCIAL_LIVE_NETWORKS, v: process.env.VIMEO_ACCESS_TOKEN };
+  process.env.SOCIAL_LIVE_NETWORKS = 'bluesky,vimeo';
+  delete process.env.VIMEO_ACCESS_TOKEN;
   try {
     const status = registry.networkStatus();
     for (const net of VIDEO_NETWORKS) {
@@ -59,7 +60,8 @@ test('networkStatus reports simulated for all video networks even if listed in S
       assert.equal(s.mode, 'simulated');
     }
   } finally {
-    if (saved === undefined) delete process.env.SOCIAL_LIVE_NETWORKS; else process.env.SOCIAL_LIVE_NETWORKS = saved;
+    if (saved.l === undefined) delete process.env.SOCIAL_LIVE_NETWORKS; else process.env.SOCIAL_LIVE_NETWORKS = saved.l;
+    if (saved.v !== undefined) process.env.VIMEO_ACCESS_TOKEN = saved.v;
   }
 });
 

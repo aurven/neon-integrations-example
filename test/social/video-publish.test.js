@@ -77,3 +77,24 @@ test('demo publish applies NO_VIDEO then posts with render', () => {
   assert.equal(hook.tiktok.status, 'posted');
   assert.equal(hook.tiktok.videoUrl, RENDER.secureUrl);
 });
+
+test('video network without render stays NO_VIDEO and connector not called', async () => {
+  const calls = [];
+  const neon = fakeNeon({ vimeo: en('clip') });
+  const { hook } = await publishNetworks({ neon, familyRef: 'r', publishedBy: 'u', networks: ['vimeo'], deps: deps(calls) });
+  assert.deepEqual(calls, []);
+  assert.equal(hook.vimeo.error, 'NO_VIDEO');
+});
+
+test('passes video url/poster/title/articleUrl and stores visibility on patch', async () => {
+  const seen = [];
+  const d = {
+    getArticleState: async () => ({ live: true, url: 'https://x.test/a', article: {} }),
+    publishVia: async (net, text, opts) => { seen.push({ net, opts }); return { postId: 'v1', postUrl: 'https://vimeo.com/v1', publishedAt: '2026-12-01T00:00:00.000Z', simulated: false, visibility: 'unlisted' }; }
+  };
+  const neon = fakeNeon({ vimeo: en('clip', { title: 'My title' }) }, RENDER);
+  const { hook } = await publishNetworks({ neon, familyRef: 'r', publishedBy: 'u', networks: ['vimeo'], deps: d });
+  assert.deepEqual(seen[0].opts, { video: { url: RENDER.secureUrl, posterUrl: RENDER.posterUrl, title: 'My title', articleUrl: 'https://x.test/a' } });
+  assert.equal(hook.vimeo.status, 'posted');
+  assert.equal(hook.vimeo.visibility, 'unlisted');
+});
