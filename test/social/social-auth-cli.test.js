@@ -42,5 +42,23 @@ test('writeRecord stores source cli with seedHash of the new token and keeps oth
     assert.equal(data.linkedin.seedHash, hashSeed({ accessToken: 'li-tok' }));
     assert.equal(data.tiktok.seedHash, hashSeed({ refreshToken: 'r-new' }));
     assert.equal(data.tiktok.updatedAt, 200);
+    const file = path.join(dir, 'social', 'tokens.json');
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'social')).filter((f) => f.endsWith('.tmp')), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('missingEnv names the missing key per stage', async () => {
+  const { missingEnv } = await lib();
+  assert.equal(missingEnv('tiktok', {}, 'id'), 'TIKTOK_CLIENT_KEY');
+  assert.equal(missingEnv('tiktok', { TIKTOK_CLIENT_KEY: 'k' }, 'secret'), 'TIKTOK_CLIENT_SECRET');
+  assert.equal(missingEnv('instagram', {}, 'id'), 'INSTAGRAM_APP_ID');
+  assert.equal(missingEnv('linkedin', { LINKEDIN_CLIENT_ID: 'x' }, 'id'), null);
+});
+
+test('token store file is git-ignored', (t) => {
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync('git', ['check-ignore', 'data/social/tokens.json'], { cwd: path.join(__dirname, '..', '..') });
+  if (r.error) return t.skip('git unavailable');
+  assert.equal(r.status, 0);
 });
