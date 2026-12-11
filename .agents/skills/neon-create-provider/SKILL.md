@@ -177,7 +177,10 @@ export default <Pascal>PreviewRenderer;
 
 - `EmbedFrame` = `{ src, aspect?, height?, maxWidth?, native?: "video" }`. Use `height` for fixed-height players (audio, posts), `aspect` + `maxWidth` for vertical video (9:16, ~300px), `native: "video"` for a direct media URL.
 - Copy a sibling (e.g. `YoutubeVideoPreviewRenderer.tsx`). Build the embed from the **same attributes** the editor renderer reads (copy names from `<Pascal>Settings.ts`); fall back to parsing `sourceUrl`. Always `encodeURIComponent` ids.
-- Logo: if simple-icons has the brand, add its 24×24 path to `PROVIDER_LOGOS` in the kit (CC0, inlined, no runtime fetch). Otherwise omit `logo`; the kit shows a letter badge.
+- Logo: if simple-icons has the brand, add its 24×24 path to `PROVIDER_LOGOS` in the kit (CC0). If not, add the brand's official site icon (favicon.svg / apple-touch-icon, shrunk to 64px PNG) as a base64 data URI to `IMAGE_LOGOS`. Both are inlined, no runtime fetch. Never leave a provider on the letter badge.
+- `kind: "Video"` is the only kind that gets the ▶ icon on the action button; audio, posts, charts, documents use a text-only action ("Play", "Show post", "Open chart").
+- `link?: (m, sourceUrl) => string` overrides the source link when the node's `sourceUrl` is missing or not public (e.g. Transistor: `share_url` is often null, so the share slug comes from `mediaUrl`).
+- Attributes the provider response lacked stay as the literal `${…}` template in `nodeMeta`; the kit reads them as empty, so every `embed` needs a fallback source (another attribute or `sourceUrl`).
 - `meta.targetType` resolves along the type hierarchy; the kit itself is registered for `url` and is the fallback for any `url/*` type without its own preview.
 - The embed host must be allowed in the CSP `frame-src` (same as the editor renderer, Step 2).
 - Syntax check: `<esbuild> file.tsx --loader:.tsx=tsx --log-level=error` (any local esbuild, e.g. in another repo's `node_modules`). Apply: `kubectl -n <ns> rollout restart deploy/<ns>-uicomponents`; check `dist/previews.js` exports the new renderer.
