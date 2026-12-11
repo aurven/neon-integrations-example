@@ -695,18 +695,22 @@ fastify.listen(
     console.log(`🔗 Neon environments: ${neonEnv.getRegistry().ids().join(', ') || '(none)'}`);
 
     if (process.env.NODE_ENV !== 'test') {
-      const { startTokenRenewal } = require('./src/helpers/social/token-renewal');
-      const { getStore } = require('./src/helpers/social/tokens');
-      const { storeKey } = require('./src/connectors/social-auth');
-      const RENEWABLE = ['tiktok', 'youtubeshorts', 'instagram', 'linkedin'];
-      startTokenRenewal({
-        store: getStore(),
-        networks: () => {
-          const registry = require('./src/connectors/connector-registry');
-          const live = registry.networkStatus().filter((s) => s.mode === 'live').map((s) => storeKey(s.platform));
-          return [...new Set(live)].filter((k) => RENEWABLE.includes(k));
-        }
-      });
+      try {
+        const { startTokenRenewal } = require('./src/helpers/social/token-renewal');
+        const { getStore } = require('./src/helpers/social/tokens');
+        const { storeKey } = require('./src/connectors/social-auth');
+        const RENEWABLE = ['tiktok', 'youtubeshorts', 'instagram', 'linkedin'];
+        startTokenRenewal({
+          store: getStore(),
+          networks: () => {
+            const registry = require('./src/connectors/connector-registry');
+            const live = registry.networkStatus().filter((s) => s.mode === 'live').map((s) => storeKey(s.platform));
+            return [...new Set(live)].filter((k) => RENEWABLE.includes(k));
+          }
+        });
+      } catch (err) {
+        console.log(`[social-tokens] renewal not started: ${String((err && err.message) || err).split('\n')[0]}`);
+      }
     }
 
     // Show additional access information
