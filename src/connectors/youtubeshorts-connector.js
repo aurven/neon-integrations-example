@@ -53,7 +53,7 @@ async function downloadVideo(fetchImpl, url) {
 function buildDescription(text, articleUrl) {
   let description = String(text || '');
   if (articleUrl) description += `\n\n${articleUrl}`;
-  if (!/#shorts/i.test(description)) description += /\n$/.test(description) || !description ? '#Shorts' : ' #Shorts';
+  if (!/#shorts\b/i.test(description)) description += /\n$/.test(description) || !description ? '#Shorts' : ' #Shorts';
   return description;
 }
 
@@ -75,7 +75,7 @@ async function publish(text, opts = {}, deps = {}) {
     },
     body: JSON.stringify({
       snippet: {
-        title: String(opts.title || text || '').slice(0, 100),
+        title: String(video.title || text || '').slice(0, 100),
         description: buildDescription(text, video.articleUrl),
         categoryId: '25',
       },

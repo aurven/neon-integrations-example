@@ -80,12 +80,12 @@ test('resumable init then upload, returns shorts url', async () => {
   assert.deepEqual(Buffer.from(put.body), BYTES);
 });
 
-test('uses opts.title sliced to 100 chars, falls back to text', async () => {
+test('uses video.title sliced to 100 chars, falls back to text', async () => {
   const h = happy();
   await connector.publish('t'.repeat(150), { video }, { fetchImpl: h.fetchImpl });
   assert.equal(JSON.parse(h.calls[1][1].body).snippet.title.length, 100);
   const h2 = happy();
-  await connector.publish('t', { video, title: 'x'.repeat(120) }, { fetchImpl: h2.fetchImpl });
+  await connector.publish('t', { video: { ...video, title: 'x'.repeat(120) } }, { fetchImpl: h2.fetchImpl });
   assert.equal(JSON.parse(h2.calls[1][1].body).snippet.title, 'x'.repeat(100));
 });
 
@@ -145,4 +145,16 @@ test('missing location or missing final id fail clearly', async () => {
 
 test('getMetrics returns empty metrics', async () => {
   assert.deepEqual(await connector.getMetrics(), { metrics: {} });
+});
+
+test('title falls back to text when video.title is absent', async () => {
+  const h = happy();
+  await connector.publish('From text', { video: { url: video.url } }, { fetchImpl: h.fetchImpl });
+  assert.equal(JSON.parse(h.calls[1][1].body).snippet.title, 'From text');
+});
+
+test('#shortsfeed does not count as #Shorts', async () => {
+  const h = happy();
+  await connector.publish('Hi #shortsfeed', { video: { url: video.url } }, { fetchImpl: h.fetchImpl });
+  assert.equal(JSON.parse(h.calls[1][1].body).snippet.description, 'Hi #shortsfeed #Shorts');
 });
