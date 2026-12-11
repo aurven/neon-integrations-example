@@ -45,7 +45,25 @@ export async function writeRecord(dataDir, key, record, now = Date.now()) {
   data[key] = { ...record, updatedAt: now, source: 'cli', seedHash: hashSeed(record) };
   await fs.mkdir(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  try {
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+    await fs.rename(tmp, file);
+  } catch (err) {
+    await fs.rm(tmp, { force: true });
+    throw err;
+  }
   return file;
+}
+
+// Env keys each network needs before sign-in (id) and before the code exchange (secret).
+export const REQUIRED_ENV = {
+  tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
+  youtube: { id: 'YOUTUBE_CLIENT_ID', secret: 'YOUTUBE_CLIENT_SECRET' },
+  linkedin: { id: 'LINKEDIN_CLIENT_ID', secret: 'LINKEDIN_CLIENT_SECRET' },
+  instagram: { id: 'INSTAGRAM_APP_ID', secret: 'INSTAGRAM_APP_SECRET' },
+};
+
+export function missingEnv(network, env, which) {
+  const name = REQUIRED_ENV[network] && REQUIRED_ENV[network][which];
+  return name && !env[name] ? name : null;
 }
