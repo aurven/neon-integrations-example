@@ -9,7 +9,7 @@
 
 ## Overview
 
-Social Suite phase 1 (text) and phase 2 (video, see "Phase 2: video"): per-article, per-network social drafts generated with AI, edited and approved in the native NeonApp panel "Social (native)" (`panels/SocialSuite` in CONF `application/ui-custom/components/panels/`), stored in the article metadata, and posted when the article is published.
+Social Suite phase 1 (text) and phase 2 (video, see "Phase 2: video"): per-article, per-network social drafts generated with AI, edited and approved in the native NeonApp panel "Social" (`panels/SocialSuite` in CONF `application/ui-custom/components/panels/`), stored in the article metadata, and posted when the article is published.
 
 Text networks, in order: bluesky, twitter, threads, instagram, facebook, linkedin (display: Bluesky, X, Threads, Instagram, Facebook, LinkedIn). Max lengths: 300, 280, 500, 2200, 63206, 3000. Instagram requires an image. Phase 2 adds four video networks (tiktok, youtubeshorts, reels, vimeo), all simulated: see "Phase 2: video".
 
@@ -94,7 +94,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| A1 | Open any story, tab "Social (native)" | Six cards (Bluesky, X, Threads, Instagram, Facebook, LinkedIn), each with its network logo, simulated badge and empty, directly editable Post text and Hashtags fields | |
+| A1 | Open any story, tab "Social" | Six cards (Bluesky, X, Threads, Instagram, Facebook, LinkedIn), each with its network logo, simulated badge and empty, directly editable Post text and Hashtags fields | |
 | A2 | Click "Generate all" | Six drafts; Instagram shows the demo image; "Unsaved changes (6 networks)" | |
 | A3 | Switch voice (e.g. Tabloid) | Drafts regenerate with a different tone | |
 | A4 | In X, type beyond 280 characters | Counter turns red, Approve unchecked and disabled | |
@@ -113,7 +113,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| B1 | Open an unpublished story, tab "Social (native)", Generate (voice Newsroom) | Six cards with drafts | |
+| B1 | Open an unpublished story, tab "Social", Generate (voice Newsroom) | Six cards with drafts | |
 | B2 | Switch voice to Tabloid | Texts change | |
 | B3 | Make the X text 300 characters | Counter red, Approve disabled; fix it afterwards | |
 | B4 | Approve Bluesky and X, click "Save drafts", reload the panel | Approvals persist | |
@@ -129,7 +129,7 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 
 ## Phase 2: video
 
-An article becomes a 30-45 s vertical (1080x1920) mp4 for TikTok, YouTube Shorts, Instagram Reels and Vimeo. All four are simulated; none is in `SOCIAL_LIVE_NETWORKS`. Panel: the "Video" section above the four video cards in "Social (native)". Checks to run: "Phase 2 manual checks" below. Connectors: `docs/video-connectors.md`, `docs/cloudinary-provider.md`.
+An article becomes a 30-45 s vertical (1080x1920) mp4 for TikTok, YouTube Shorts, Instagram Reels and Vimeo. All four are simulated; none is in `SOCIAL_LIVE_NETWORKS`. Panel: the "Video" section above the four video cards in "Social". Checks to run: "Phase 2 manual checks" below. Connectors: `docs/video-connectors.md`, `docs/cloudinary-provider.md`.
 
 ### Flow
 
@@ -194,7 +194,7 @@ Posting a video network without a render gives the error `NO_VIDEO` (see Posting
 
 ## Phase 2 manual checks
 
-Phase 2 adds the Video section (article to 30-45 s vertical video) and four video networks (TikTok, YouTube Shorts, Instagram Reels, Vimeo; all simulated) to the "Social (native)" panel. Run these after the new NIEx build is deployed, the Social DTD (Video/Draft, Tiktok, Youtubeshorts, Reels, Vimeo elements) is applied, and the uicomponents pod has been restarted (done at the time of writing). Hard-reload NeonApp first (Cmd+Shift+R).
+Phase 2 adds the Video section (article to 30-45 s vertical video) and four video networks (TikTok, YouTube Shorts, Instagram Reels, Vimeo; all simulated) to the "Social" panel. Run these after the new NIEx build is deployed, the Social DTD (Video/Draft, Tiktok, Youtubeshorts, Reels, Vimeo elements) is applied, and the uicomponents pod has been restarted (done at the time of writing). Hard-reload NeonApp first (Cmd+Shift+R).
 
 Panel layout to expect: a "Posts" group (six text cards), then a "Video posts" group that starts with the "Video" section followed by four video cards. "Generate all" now generates all ten networks in one call (video captions need no script).
 
@@ -206,7 +206,7 @@ Needs LLM, ElevenLabs, Cloudinary and Shotstack keys in NIEx; demo renders uploa
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| C1 | Open any story, tab "Social (native)", scroll to "Video posts" | Heading "Video posts", the Video section with text and a "Write script" button, then four cards (TikTok, YouTube Shorts, Instagram Reels, Vimeo) with simulated badges and a grey 9:16 box "No video rendered yet" | |
+| C1 | Open any story, tab "Social", scroll to "Video posts" | Heading "Video posts", the Video section with text and a "Write script" button, then four cards (TikTok, YouTube Shorts, Instagram Reels, Vimeo) with simulated badges and a grey 9:16 box "No video rendered yet" | |
 | C2 | Click "Write script" | Button shows "Writing…", then an editable Title, a Script textarea, counters such as "78/110 words" and "520/900 characters", a read-only "Beats" list, and buttons "Save script" and "Render video" | |
 | C3 | In the Script box paste text so it goes past 110 words | The words counter turns red and bold, "Render video" is disabled. Delete text until under the limits: counter normal, button enabled | |
 | C4 | Edit one word in the script, click "Save script" | Button shows "Saving…" then "Save script" is disabled again (nothing unsaved); no error | |
@@ -225,7 +225,7 @@ Needs LLM, ElevenLabs, Cloudinary and Shotstack keys in NIEx; demo renders uploa
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Open an unpublished story, tab "Social (native)", scroll to the Video section | "Write script" button; "Post now" is not shown on any video card (article not live) | |
+| D1 | Open an unpublished story, tab "Social", scroll to the Video section | "Write script" button; "Post now" is not shown on any video card (article not live) | |
 | D2 | Click "Write script", read the script, edit the title, click "Save script" | Script appears; save works without an error line | |
 | D3 | Click "Render video" and watch the label | The five step labels appear in order, ending with the player. Duration is roughly 30-45 s | |
 | D4 | Hard-reload NeonApp in the middle of a render (do this in a second run if needed) | After reopening the tab the progress bar resumes and the render completes | |
