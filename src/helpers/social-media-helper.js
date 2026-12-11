@@ -129,6 +129,11 @@ function buildPrompt(platform, articleData, articleUrl, options = {}) {
 
   // Truncate body for context (first 1000 chars)
   const bodyPreview = body.length > 1000 ? body.substring(0, 1000) + '...' : body;
+  // options.maxChars: room left for text + hashtags after the appended link (Social Suite); else the network limit.
+  const limit = options.maxChars || config.maxLength;
+  const lengthRule = options.maxChars
+    ? `Text plus hashtags: at most ${limit} characters in total (hard limit; the article link is added after it and is not counted here). Aim for about ${options.targetChars || Math.floor(limit * 0.85)} characters.`
+    : `Maximum Length: ${limit} characters`;
 
   return `You are a professional social media manager creating a post for ${platform}.
 
@@ -138,7 +143,7 @@ Article Information:
 - Content Preview: ${bodyPreview}${articleUrl ? `\n- Article URL: ${articleUrl}` : ''}
 
 Platform Guidelines:
-- Maximum Length: ${config.maxLength} characters
+- ${lengthRule}
 - Tone: ${config.tone}
 - Emoji Usage: ${config.emojiLevel}
 - Hashtag Style: ${config.hashtagStyle}
@@ -162,7 +167,7 @@ Please respond with a JSON object in this exact format:
   "characterCount": 250
 }
 
-Important: Make sure the total character count (text + hashtags) is under ${config.maxLength} characters.${options.voiceInstructions ? `\n\nVoice and style:\n${options.voiceInstructions}` : ''}${options.instruction ? `\n\nAdditional instruction from the editor:\n${options.instruction}` : ''}`;
+Important: Make sure the total character count (text + hashtags) is at most ${limit} characters. Count carefully; shorter is better than over.${options.voiceInstructions ? `\n\nVoice and style:\n${options.voiceInstructions}` : ''}${options.instruction ? `\n\nAdditional instruction from the editor:\n${options.instruction}` : ''}`;
 }
 
 /**

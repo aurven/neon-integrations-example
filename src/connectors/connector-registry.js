@@ -41,6 +41,8 @@ function networkStatus() {
 }
 
 async function publishVia(platform, text, opts = {}) {
+  // Video networks have no connector yet: always simulated.
+  if (VIDEO_NETWORKS.includes(platform)) return simulatedPublish(platform, text);
   const connector = getConnector(platform);
   if (!isLive(connector)) return simulatedPublish(platform, text);
   // opts.loadImage (optional): resolves the post image ({ buffer, contentType, alt } or null), only for live posts.
