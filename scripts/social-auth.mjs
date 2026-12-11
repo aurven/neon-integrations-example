@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { parseArgs, pkcePair, formatEnvLines, writeRecord, NETWORKS } from './social-auth-lib.mjs';
+import { parseArgs, pkcePair, formatEnvLines, writeRecord, missingEnv, NETWORKS } from './social-auth-lib.mjs';
 
 const require = createRequire(import.meta.url);
 const auth = require('../src/connectors/social-auth');
@@ -44,7 +44,7 @@ function waitForCode(port, state) {
     });
     const timer = setTimeout(() => { server.close(); reject(new Error('timed out waiting for sign-in')); }, TIMEOUT_MS);
     server.on('error', (e) => { clearTimeout(timer); reject(new Error(`cannot listen on port ${port}: ${e.code || e.message}`)); });
-    server.listen(port, '127.0.0.1');
+    server.listen(port, 'localhost');
   });
 }
 
@@ -58,16 +58,24 @@ async function main() {
   if (!module) { console.error(USAGE); process.exit(1); }
   const mod = auth[module];
 
+  const need = (which) => {
+    const name = missingEnv(args.network, process.env, which);
+    if (name) { console.error(`Set ${name} in .env first`); process.exit(1); }
+  };
+
   if (args.network === 'instagram') {
-    if (!args.token) {
-      console.error(`Instagram: pass a short-lived token from ${mod.authorizeUrl()}\n${USAGE}`);
-      process.exit(1);
+    if (args.dryRun || !args.token) {
+      console.log(`Get a short-lived token from ${mod.authorizeUrl()}, then run: npm run social:auth -- instagram --token <token>`);
+      if (!args.dryRun) process.exit(1);
+      return;
     }
-    if (args.dryRun) { console.log(`Dry run: would exchange the --token value. Get one at ${mod.authorizeUrl()}`); return; }
+    need('id'); need('secret');
     await finish(await mod.exchangeCode({ code: args.token }), module);
     return;
   }
 
+  need('id');
+  if (!args.dryRun) need('secret');
   const redirectUri = `http://localhost:${args.port}/callback`;
   const state = crypto.randomBytes(16).toString('hex');
   const { verifier, challenge } = pkcePair();

@@ -12,3 +12,6 @@ ssl
 .superpowers
 .worktrees
 config/neon-environments.json
+
+# Social Suite OAuth token store (secrets)
+data/social/
