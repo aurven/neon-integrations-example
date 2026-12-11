@@ -43,7 +43,10 @@ function networkStatus() {
 async function publishVia(platform, text, opts = {}) {
   const connector = getConnector(platform);
   if (!isLive(connector)) return simulatedPublish(platform, text);
-  const result = await connector.publish(text, opts);
+  // opts.loadImage (optional): resolves the post image ({ buffer, contentType, alt } or null), only for live posts.
+  const { loadImage, ...rest } = opts;
+  const image = loadImage ? await loadImage() : null;
+  const result = await connector.publish(text, image ? { ...rest, image } : rest);
   return { ...result, simulated: false };
 }
 
