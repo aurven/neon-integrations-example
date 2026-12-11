@@ -29,6 +29,7 @@ beforeEach(() => {
     getToken: async () => TOKEN,
     getRecord: async () => record,
     saveRecord: async (n, r) => { saved_records.push([n, r]); record = r; },
+    updateExtra: async (n, patch) => { saved_records.push([n, { ...record, extra: { ...record.extra, ...patch } }]); record = saved_records[saved_records.length - 1][1]; },
   });
 });
 afterEach(() => {
@@ -176,4 +177,12 @@ test('error message never contains the access token', async () => {
 
 test('getMetrics is empty', async () => {
   assert.deepEqual(await connector.getMetrics('p'), { metrics: {} });
+});
+
+test('empty downloaded video fails before any API call', async () => {
+  const { calls, fetchImpl } = router([
+    ['v.mp4', () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) })],
+  ]);
+  await assert.rejects(connector.publish('Hello', { video }, { fetchImpl, ...noSleep }), /^Error: TikTok: empty video$/);
+  assert.equal(calls.length, 1);
 });
