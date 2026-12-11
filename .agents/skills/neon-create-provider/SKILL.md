@@ -139,7 +139,49 @@ Optional: a badge label in `editorial-config/contents/common/styles/css/shared/s
 
 ## Step 7 — Editor renderer (optional but expected)
 
-`ui-custom/components/editor/<Pascal>/` with `<Pascal>Settings.ts` (`ATTRS`, `DEFAULTS`, options), `<Pascal>SettingsPanel.tsx` (`@eidosmedia/neon-uicomponents` controls) and `<Pascal>Renderer.tsx` exporting `meta = { type: "url/<name>", componentName: "<Pascal>Renderer", settingsPanel }`. Renderers are discovered through `meta.type` (there is no `registerEditorComponents.ts`, despite AGENTS.md). Examples: `editor/PexelsVideo/`, `editor/TransistorAudio/`. Optional preview renderer in `components/previews/` (see `PexelsVideoPreviewRenderer.tsx`) and object panel in `templates/objectpanel/`.
+`ui-custom/components/editor/<Pascal>/` with `<Pascal>Settings.ts` (`ATTRS`, `DEFAULTS`, options), `<Pascal>SettingsPanel.tsx` (`@eidosmedia/neon-uicomponents` controls) and `<Pascal>Renderer.tsx` exporting `meta = { type: "url/<name>", componentName: "<Pascal>Renderer", settingsPanel }`. Renderers are discovered through `meta.type` (there is no `registerEditorComponents.ts`, despite AGENTS.md). Examples: `editor/PexelsVideo/`, `editor/TransistorAudio/`. Optional object panel in `templates/objectpanel/`.
+
+## Step 7b — Preview renderer (expected)
+
+The Preview Panel (Faceted Search, dashboard lists) shows the selected object through a preview renderer. Every provider gets one, built on the shared kit `ui-custom/components/previews/ProviderPreviewKit.tsx`: a card with thumbnail, provider logo, label, kind, title and source link, plus an action button (▶ Play / Show post / Open chart…) that loads the real embed only on click, so list browsing stays fast and no third-party script loads until asked.
+
+Create `ui-custom/components/previews/<Pascal>PreviewRenderer.tsx` as a thin file:
+
+```tsx
+import React from "react";
+import { ProviderPreview, type ProviderPreviewData, type ProviderSpec } from "./ProviderPreviewKit";
+
+const SPEC: ProviderSpec = {
+  logo: "<simple-icons key>",           // key in PROVIDER_LOGOS; omit → letter badge
+  label: "<Provider>",
+  kind: "Video",                        // Video | Audio | Chart | Post | Document | Animation…
+  action: "Play video",
+  // m(key) reads node attributes (same names as editor/<Pascal>/<Pascal>Settings.ts ATTRS);
+  // second arg is the source URL. Return null when the embed can't be built.
+  embed: (m, sourceUrl) => {
+    const id = m("<name>VideoId");
+    return id ? { src: `https://…/embed/${encodeURIComponent(id)}`, aspect: "16 / 9" } : null;
+  },
+};
+
+export function <Pascal>PreviewRenderer({ data }: { data: ProviderPreviewData }): React.ReactElement {
+  return <ProviderPreview data={data} spec={SPEC} />;
+}
+
+export namespace <Pascal>PreviewRenderer {
+  export const meta: PreviewPanelMeta = { targetType: "url/<name>" };
+}
+
+export default <Pascal>PreviewRenderer;
+```
+
+- `EmbedFrame` = `{ src, aspect?, height?, maxWidth?, native?: "video" }`. Use `height` for fixed-height players (audio, posts), `aspect` + `maxWidth` for vertical video (9:16, ~300px), `native: "video"` for a direct media URL.
+- Copy a sibling (e.g. `YoutubeVideoPreviewRenderer.tsx`). Build the embed from the **same attributes** the editor renderer reads (copy names from `<Pascal>Settings.ts`); fall back to parsing `sourceUrl`. Always `encodeURIComponent` ids.
+- Logo: if simple-icons has the brand, add its 24×24 path to `PROVIDER_LOGOS` in the kit (CC0, inlined, no runtime fetch). Otherwise omit `logo`; the kit shows a letter badge.
+- `meta.targetType` resolves along the type hierarchy; the kit itself is registered for `url` and is the fallback for any `url/*` type without its own preview.
+- The embed host must be allowed in the CSP `frame-src` (same as the editor renderer, Step 2).
+- Syntax check: `<esbuild> file.tsx --loader:.tsx=tsx --log-level=error` (any local esbuild, e.g. in another repo's `node_modules`). Apply: `kubectl -n <ns> rollout restart deploy/<ns>-uicomponents`; check `dist/previews.js` exports the new renderer.
+- Verify: Faceted Search → filter the type → select an item → Preview Panel shows the card; click the action → embed loads; Close returns to the card.
 
 ## Step 8 — Insert from a NIEx panel (optional)
 
@@ -164,6 +206,7 @@ A NIEx panel can insert a provider asset by URL, as the External Sources panel d
 - [ ] `<name>.mt` metadata template
 - [ ] BaseFolderSetup: base + Library folders
 - [ ] insertinfo.cfg rule with unique AUTOID
-- [ ] Editor renderer (`meta.type = "url/<name>"`), optional preview/objectpanel/CSS
+- [ ] Editor renderer (`meta.type = "url/<name>"`), optional objectpanel/CSS
+- [ ] Preview renderer `previews/<Pascal>PreviewRenderer.tsx` on `ProviderPreviewKit` (`targetType "url/<name>"`), logo in `PROVIDER_LOGOS`, click-to-embed checked in Preview Panel
 - [ ] Optional NIEx panel drag/insert
 - [ ] `neon applysetup`, live check
