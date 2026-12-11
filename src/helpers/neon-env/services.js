@@ -31,9 +31,15 @@ const GLOBAL_SERVICES = {
   bluesky: { handle: 'BLUESKY_HANDLE', appPassword: 'BLUESKY_APP_PASSWORD' },
   twitter: { apiKey: 'TWITTER_API_KEY', apiSecret: 'TWITTER_API_SECRET', accessToken: 'TWITTER_ACCESS_TOKEN', accessSecret: 'TWITTER_ACCESS_SECRET' },
   facebook: { pageId: 'FACEBOOK_PAGE_ID', pageAccessToken: 'FACEBOOK_PAGE_ACCESS_TOKEN' },
-  instagram: { accountId: 'INSTAGRAM_ACCOUNT_ID', accessToken: 'INSTAGRAM_ACCESS_TOKEN' },
+  instagram: { accountId: 'INSTAGRAM_ACCOUNT_ID', accessToken: 'INSTAGRAM_ACCESS_TOKEN', appId: 'INSTAGRAM_APP_ID', appSecret: 'INSTAGRAM_APP_SECRET' },
   threads: { userId: 'THREADS_USER_ID', accessToken: 'THREADS_ACCESS_TOKEN' },
-  linkedin: { orgId: 'LINKEDIN_ORG_ID', accessToken: 'LINKEDIN_ACCESS_TOKEN' },
+  linkedin: {
+    accessToken: 'LINKEDIN_ACCESS_TOKEN', orgId: 'LINKEDIN_ORG_ID', author: 'LINKEDIN_AUTHOR',
+    tokenExpiresAt: 'LINKEDIN_TOKEN_EXPIRES_AT', clientId: 'LINKEDIN_CLIENT_ID', clientSecret: 'LINKEDIN_CLIENT_SECRET',
+  },
+  tiktok: { clientKey: 'TIKTOK_CLIENT_KEY', clientSecret: 'TIKTOK_CLIENT_SECRET', refreshToken: 'TIKTOK_REFRESH_TOKEN', privacy: 'TIKTOK_PRIVACY', pullFromUrl: 'TIKTOK_PULL_FROM_URL' },
+  youtubeshorts: { clientId: 'YOUTUBE_CLIENT_ID', clientSecret: 'YOUTUBE_CLIENT_SECRET', refreshToken: 'YOUTUBE_REFRESH_TOKEN', privacy: 'YOUTUBE_PRIVACY' },
+  vimeo: { accessToken: 'VIMEO_ACCESS_TOKEN', privacy: 'VIMEO_PRIVACY' },
 };
 
 function fromEnvVars(map, envVars) {
