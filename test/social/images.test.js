@@ -104,3 +104,12 @@ test('registry publishVia: simulated networks never load the image; live ones pa
   assert.equal(res.simulated, true);
   assert.equal(loads, 0);
 });
+
+test('registry publishVia: video networks are simulated (no connector, no "Unknown platform")', async () => {
+  const registry = require('../../src/connectors/connector-registry.js');
+  for (const net of ['tiktok', 'youtubeshorts', 'reels', 'vimeo']) {
+    const res = await registry.publishVia(net, 'caption', { loadImage: async () => { throw new Error('not called'); } });
+    assert.equal(res.simulated, true, net);
+    assert.match(res.postId, /^sim-/, net);
+  }
+});
