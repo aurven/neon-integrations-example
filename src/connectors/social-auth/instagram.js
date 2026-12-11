@@ -25,12 +25,15 @@ async function exchange(accessToken, { fetchImpl, envVars, now }) {
     grant_type: 'fb_exchange_token', client_id: c.appId, client_secret: c.appSecret, fb_exchange_token: accessToken,
   });
   if (!body.access_token) throw new Error(`${network}: no access token in response`);
-  return { accessToken: body.access_token, expiresAt: body.expires_in ? now() + Number(body.expires_in) * 1000 : undefined };
+  const out = { accessToken: body.access_token };
+  if (body.expires_in) out.expiresAt = now() + Number(body.expires_in) * 1000;
+  return out;
 }
 
 async function renew(record, deps) {
   const d = resolveDeps(deps);
-  let next = { ...record };
+  if (record.extra && record.extra.neverExpires) return record;
+  const next = { ...record };
   if (next.expiresAt === undefined && !(next.extra && next.extra.neverExpires)) {
     const c = appCreds(d.envVars);
     const body = await getJson(network, d.fetchImpl, `${GRAPH}/debug_token`, {
