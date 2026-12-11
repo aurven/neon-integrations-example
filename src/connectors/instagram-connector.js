@@ -1,6 +1,7 @@
 'use strict';
 const axios = require('axios');
 const { serviceConfig, missingServiceFields } = require('../helpers/neon-env');
+const { getStore } = require('../helpers/social/tokens');
 
 const GRAPH_BASE = 'https://graph.facebook.com/v21.0';
 const REQUIRED_FIELDS = ['accountId', 'accessToken'];
@@ -25,7 +26,8 @@ async function waitForContainer(containerId, token, maxAttempts = 10) {
 
 async function publish(text, options = {}) {
   if (!options.imageUrl) throw new Error('Instagram requires an imageUrl in options');
-  const { accountId, accessToken: token } = serviceConfig('instagram');
+  const { accountId } = serviceConfig('instagram');
+  const token = await getStore().getToken('instagram');
 
   try {
     // Step 1: Create media container
@@ -55,7 +57,7 @@ async function publish(text, options = {}) {
 }
 
 async function getMetrics(postId) {
-  const token = serviceConfig('instagram').accessToken;
+  const token = await getStore().getToken('instagram');
   try {
     const res = await axios.get(`${GRAPH_BASE}/${postId}/insights`, {
       params: { metric: 'likes,comments,saved,reach', access_token: token }
