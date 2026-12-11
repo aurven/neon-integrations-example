@@ -3,16 +3,16 @@ const { NETWORKS } = require('./metadata.js');
 const VOICES = require('./voices.json');
 
 const SPEC = {
-  bluesky: { displayName: 'Bluesky', maxLength: 300, kind: 'text', requiresImage: false },
-  twitter: { displayName: 'X', maxLength: 280, kind: 'text', requiresImage: false },
-  threads: { displayName: 'Threads', maxLength: 500, kind: 'text', requiresImage: false },
-  instagram: { displayName: 'Instagram', maxLength: 2200, kind: 'text', requiresImage: true },
-  facebook: { displayName: 'Facebook', maxLength: 63206, kind: 'text', requiresImage: false },
-  linkedin: { displayName: 'LinkedIn', maxLength: 3000, kind: 'text', requiresImage: false },
-  tiktok: { displayName: 'TikTok', maxLength: 2200, kind: 'video', requiresImage: false },
-  youtubeshorts: { displayName: 'YouTube Shorts', maxLength: 5000, titleMaxLength: 100, kind: 'video', requiresImage: false },
-  reels: { displayName: 'Instagram Reels', maxLength: 2200, kind: 'video', requiresImage: false },
-  vimeo: { displayName: 'Vimeo', maxLength: 5000, titleMaxLength: 128, kind: 'video', requiresImage: false }
+  bluesky: { displayName: 'Bluesky', maxLength: 300, kind: 'text', requiresImage: false, supportsImage: true },
+  twitter: { displayName: 'X', maxLength: 280, kind: 'text', requiresImage: false, supportsImage: true },
+  threads: { displayName: 'Threads', maxLength: 500, kind: 'text', requiresImage: false, supportsImage: true },
+  instagram: { displayName: 'Instagram', maxLength: 2200, kind: 'text', requiresImage: true, supportsImage: true },
+  facebook: { displayName: 'Facebook', maxLength: 63206, kind: 'text', requiresImage: false, supportsImage: true },
+  linkedin: { displayName: 'LinkedIn', maxLength: 3000, kind: 'text', requiresImage: false, supportsImage: true },
+  tiktok: { displayName: 'TikTok', maxLength: 2200, kind: 'video', requiresImage: false, supportsImage: false },
+  youtubeshorts: { displayName: 'YouTube Shorts', maxLength: 5000, titleMaxLength: 100, kind: 'video', requiresImage: false, supportsImage: false },
+  reels: { displayName: 'Instagram Reels', maxLength: 2200, kind: 'video', requiresImage: false, supportsImage: false },
+  vimeo: { displayName: 'Vimeo', maxLength: 5000, titleMaxLength: 128, kind: 'video', requiresImage: false, supportsImage: false }
 };
 
 // Same order as metadata NETWORKS.

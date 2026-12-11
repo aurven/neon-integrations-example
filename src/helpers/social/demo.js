@@ -13,12 +13,17 @@ const article = {
   body: 'The council approved on Monday a ten-year plan to convert the disused rail yards into a public park.\n\n'
     + 'The project includes cycle paths, a covered market hall and 4,000 new trees. Work starts next spring.',
   imageRef: null,
-  imageUrl: 'https://images.pexels.com/photos/1105019/pexels-photo-1105019.jpeg?auto=compress&cs=tinysrgb&w=800'
+  imageUrl: 'https://images.pexels.com/photos/1105019/pexels-photo-1105019.jpeg?auto=compress&cs=tinysrgb&w=800',
+  images: [
+    { ref: 'demo-1', caption: 'Seedlings for the 4,000 new trees', url: 'https://images.pexels.com/photos/1105019/pexels-photo-1105019.jpeg?auto=compress&cs=tinysrgb&w=800' },
+    { ref: 'demo-2', caption: 'Tree-lined road next to the rail yards', url: 'https://images.pexels.com/photos/1563356/pexels-photo-1563356.jpeg?auto=compress&cs=tinysrgb&w=800' },
+    { ref: 'demo-3', caption: 'The city skyline from the river', url: 'https://images.pexels.com/photos/290595/pexels-photo-290595.jpeg?auto=compress&cs=tinysrgb&w=800' }
+  ]
 };
 
 /** Canned article state: always live. */
 function state() {
-  return { live: true, url: DEMO_URL, article: { ...article } };
+  return { live: true, url: DEMO_URL, article: { ...article, images: article.images.map((i) => ({ ...i })) } };
 }
 
 // env id -> { draft, hook }; in memory only.

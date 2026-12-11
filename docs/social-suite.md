@@ -105,6 +105,9 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | A9 | Switch to another tab and back | State re-read, drafts and posts preserved | |
 | A10 | Object panel of a story (Social block check, Task 3) | No Social block shown; saving the story works | |
 | A11 | Instagram card with an article image: open the image thumbnail URL | Image loads in the browser (`/neon/api/contents/nodes/.../files/lowres`) | |
+| A12 | Look at the six text cards after "Generate all" | Each shows a thumbnail and an "Image" dropdown; the seedlings picture ("… (main image)") is selected on all six | |
+| A13 | Open the "Image" dropdown on X, pick "Tree-lined road next to the rail yards", then pick "No image" | Thumbnail changes to the road, then to a "No image" box. Instagram's dropdown has no "No image" option | |
+| A14 | Pick the skyline on Threads, approve, "Save drafts", "Post now", open the simulated preview | The preview shows the skyline picture under the text | |
 
 ### B. Live sandbox (needs NIEx deployed with this code and `BLUESKY_HANDLE`/`BLUESKY_APP_PASSWORD`; `demoMode: false`; webhook registered)
 
@@ -121,6 +124,8 @@ Prep: set `demoMode: true` in `SocialSettings.ts`, restart uicomponents (command
 | B8 | Republish the story | No duplicate Bluesky post (check the Bluesky profile) | |
 | B9 | Reopen the panel later | Metrics appear and grow | |
 | B10 | Approve Threads, click "Post now" | Simulated link appears | |
+| B11 | On a story with two or more pictures (main image plus one in the body), open the Bluesky card's "Image" dropdown | Every picture of the story is listed, captions as labels, the first marked "(main image)" | |
+| B12 | Pick the body picture on Bluesky, approve, save, publish (or "Post now") | The real Bluesky post shows that picture, with its caption as alt text. If the NIEx log says "post image dropped" or "image skipped", note it | |
 
 ## Phase 2: video
 
