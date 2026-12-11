@@ -19,7 +19,7 @@ import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import {
-  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, serviceEnvVarNames, pickServiceEnv, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir, postRendererPluginYaml,
+  validEnvId, NAMESPACE, ENVS_NAME, SECRETS_NAME, podEnvVarNames, pickServiceEnv, parseEnvFile, buildEnvironmentsJson, buildSecretManifests, checkPrereqs, neonHosts, withTempDir, postRendererPluginYaml,
 } from './sandbox/lib.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -133,7 +133,7 @@ const envsJson = buildEnvironmentsJson(env, { envId, extApiKey, niexHost, appUrl
 // Third-party service keys come from the repo .env (same file as local dev); only names in services.js are copied.
 const dotenvFile = join(root, '.env');
 const { GLOBAL_SERVICES } = createRequire(import.meta.url)('../src/helpers/neon-env/services.js');
-const serviceEnv = existsSync(dotenvFile) ? pickServiceEnv(parseEnvFile(readFileSync(dotenvFile, 'utf8')), serviceEnvVarNames(GLOBAL_SERVICES)) : {};
+const serviceEnv = existsSync(dotenvFile) ? pickServiceEnv(parseEnvFile(readFileSync(dotenvFile, 'utf8')), podEnvVarNames(GLOBAL_SERVICES)) : {};
 step(`Service keys from .env: ${Object.keys(serviceEnv).length}` + (existsSync(dotenvFile) ? '' : ' (no .env found)'));
 const secrets = buildSecretManifests({ adminApiKey, boApiKey: env.NEON_BO_API_KEY, userApiKey: env.NEON_USER_API_KEY, environmentsJson: envsJson, serviceEnv });
 applyStdin(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: secrets }), 'kubectl apply secrets', SSA);

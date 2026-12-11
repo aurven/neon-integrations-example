@@ -36,6 +36,7 @@ const GLOBAL_SERVICES = {
   linkedin: {
     accessToken: 'LINKEDIN_ACCESS_TOKEN', orgId: 'LINKEDIN_ORG_ID', author: 'LINKEDIN_AUTHOR',
     tokenExpiresAt: 'LINKEDIN_TOKEN_EXPIRES_AT', clientId: 'LINKEDIN_CLIENT_ID', clientSecret: 'LINKEDIN_CLIENT_SECRET',
+    version: 'LINKEDIN_VERSION',
   },
   tiktok: { clientKey: 'TIKTOK_CLIENT_KEY', clientSecret: 'TIKTOK_CLIENT_SECRET', refreshToken: 'TIKTOK_REFRESH_TOKEN', privacy: 'TIKTOK_PRIVACY', pullFromUrl: 'TIKTOK_PULL_FROM_URL' },
   youtubeshorts: { clientId: 'YOUTUBE_CLIENT_ID', clientSecret: 'YOUTUBE_CLIENT_SECRET', refreshToken: 'YOUTUBE_REFRESH_TOKEN', privacy: 'YOUTUBE_PRIVACY' },

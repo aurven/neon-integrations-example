@@ -72,7 +72,7 @@ async function fetchUsername(fetchImpl, token) {
     });
     const username = data.user && data.user.username;
     if (username) {
-      await getStore().saveRecord('tiktok', { ...(record || {}), extra: { ...((record && record.extra) || {}), username } });
+      await getStore().updateExtra('tiktok', { username });
       return username;
     }
   } catch (_) { /* profile link is best-effort */ }
@@ -87,7 +87,9 @@ async function downloadVideo(fetchImpl, url) {
     throw new Error(`${NAME}: video download failed`);
   }
   if (!res.ok) throw new Error(`${NAME}: video download failed (HTTP ${res.status})`);
-  return Buffer.from(await res.arrayBuffer());
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length === 0) throw new Error(`${NAME}: empty video`);
+  return buf;
 }
 
 async function uploadChunks(fetchImpl, uploadUrl, buffer, plan) {

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Never log, return over HTTP, store in Neon, or commit any token/secret. `tokenHealth()` and `/networks` carry only `ok`, `expiresAt`, `needsSignInBy`, `error`, `source`.
+- Never log, return over HTTP, store in Neon, or commit any token/secret. `tokenHealth()` and `/networks` carry only `ok`, `expiresAt`, `needsSignInBy`, `error`, `warning`, `source`.
 - Keys alone never make a network live: live = platform in `SOCIAL_LIVE_NETWORKS` (default `bluesky`) AND connector `getStatus().configured === true`.
 - Platform ids exactly: `linkedin`, `tiktok`, `youtubeshorts`, `reels`, `vimeo` (from `VIDEO_NETWORKS = ['tiktok', 'youtubeshorts', 'reels', 'vimeo']` in `src/helpers/social/metadata.js`).
 - Connector shape: `{ platform, displayName, getStatus(), publish(text, opts), getMetrics(postId) }`; `publish` resolves `{ success: true, postId, postUrl, publishedAt, visibility? }`.

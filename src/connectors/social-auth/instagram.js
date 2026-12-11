@@ -35,6 +35,8 @@ async function renew(record, deps) {
   if (record.extra && record.extra.neverExpires) return record;
   const next = { ...record };
   if (next.expiresAt === undefined && !(next.extra && next.extra.neverExpires)) {
+    const cc = cfg(d.envVars);
+    if (!cc.appId || !cc.appSecret) return record; // expiry cannot be checked; health() warns
     const c = appCreds(d.envVars);
     const body = await getJson(network, d.fetchImpl, `${GRAPH}/debug_token`, {
       input_token: next.accessToken, access_token: `${c.appId}|${c.appSecret}`,
@@ -55,9 +57,12 @@ function dueDaily(record, nowMs) {
 }
 
 function health(record, nowMs, deps) {
-  if (neverExpires(record) || record.expiresAt === undefined) return {};
+  if (neverExpires(record)) return {};
   const { envVars } = resolveDeps(deps);
   const c = cfg(envVars);
+  if (record.expiresAt === undefined) {
+    return c.appId && c.appSecret ? {} : { warning: 'set INSTAGRAM_APP_ID/SECRET to check token expiry' };
+  }
   return c.appId && c.appSecret ? {} : { warning: 'INSTAGRAM_APP_ID/SECRET needed to renew' };
 }
 

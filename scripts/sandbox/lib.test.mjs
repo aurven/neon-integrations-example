@@ -1,14 +1,14 @@
 // Unit tests for scripts/sandbox/lib.mjs. Synthetic secret values only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import * as yaml from 'js-yaml';
 import {
   validEnvId,
-  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, serviceEnvVarNames, pickServiceEnv, injectHostAliases, postRendererPluginYaml, checkPrereqs, neonHosts, withTempDir,
+  parseEnvFile, buildEnvironmentsJson, buildSecretManifests, serviceEnvVarNames, podEnvVarNames, pickServiceEnv, injectHostAliases, postRendererPluginYaml, checkPrereqs, neonHosts, withTempDir,
 } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
@@ -56,6 +56,18 @@ test('buildSecretManifests has the three Secrets of the chart contract', () => {
 test('serviceEnvVarNames lists every third-party service variable, flattened', () => {
   const names = serviceEnvVarNames({ a: { k: 'A_KEY', s: 'A_SECRET' }, b: { k: ['B_NEW', 'B_OLD'] }, c: { ids: { x: 'C_X' } } });
   assert.deepEqual(names.sort(), ['A_KEY', 'A_SECRET', 'B_NEW', 'B_OLD', 'C_X']);
+});
+
+test('podEnvVarNames adds SOCIAL_LIVE_NETWORKS and LinkedIn/TikTok vars to the service names', () => {
+  const { GLOBAL_SERVICES } = require('../../src/helpers/neon-env/services.js');
+  const names = podEnvVarNames(GLOBAL_SERVICES);
+  for (const n of ['SOCIAL_LIVE_NETWORKS', 'TIKTOK_PULL_FROM_URL', 'LINKEDIN_VERSION']) assert.ok(names.includes(n), n);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('.dockerignore keeps data/social (OAuth tokens) out of the image', () => {
+  const lines = readFileSync(join(import.meta.dirname, '..', '..', '.dockerignore'), 'utf8').split('\n').map((l) => l.trim());
+  assert.ok(lines.includes('data/social/'));
 });
 
 test('pickServiceEnv keeps only listed, non-empty variables and never Neon keys', () => {

@@ -11,10 +11,12 @@ function getStatus() {
   return { configured: true };
 }
 
+const DEFAULT_VERSION = '202611';
+
 function restHeaders(token, extra = {}) {
   return {
     Authorization: `Bearer ${token}`,
-    'LinkedIn-Version': '202411',
+    'LinkedIn-Version': serviceConfig('linkedin').version || DEFAULT_VERSION,
     'X-Restli-Protocol-Version': '2.0.0',
     ...extra,
   };
@@ -28,6 +30,7 @@ async function call(fetchImpl, url, opts) {
   } catch (err) {
     throw new Error(`${NAME}: request failed${err && err.code ? ` (${err.code})` : ''}`);
   }
+  if (res.status === 401) throw new Error(`${NAME}: token expired — run npm run social:auth -- linkedin`);
   if (!res.ok) throw new Error(`${NAME}: HTTP ${res.status}`);
   return res;
 }
@@ -42,7 +45,7 @@ async function resolveAuthor(token, fetchImpl, store) {
   const info = await res.json();
   if (!info || !info.sub) throw new Error(`${NAME}: userinfo returned no subject`);
   const urn = `urn:li:person:${info.sub}`;
-  await store.saveRecord('linkedin', { ...record, extra: { ...(record.extra || {}), authorUrn: urn } });
+  await store.updateExtra('linkedin', { authorUrn: urn });
   return urn;
 }
 

@@ -99,3 +99,15 @@ test('provider error is sanitized', async () => {
 test('getMetrics returns empty metrics', async () => {
   assert.deepEqual(await connector.getMetrics('m1'), { metrics: {} });
 });
+
+test('falls back to the Instagram home URL when no permalink is returned', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/acc1/media')) return res(200, { id: 'c1' });
+    if (url.includes('/c1?')) return res(200, { status_code: 'FINISHED' });
+    if (url.endsWith('/acc1/media_publish')) return res(200, { id: 'm1' });
+    if (url.includes('/m1?')) return res(200, {});
+    throw new Error('unexpected ' + url);
+  };
+  const out = await connector.publish('hello', { video: { url: 'https://v/x.mp4' } }, { fetchImpl, sleep: async () => {} });
+  assert.equal(out.postUrl, 'https://www.instagram.com/');
+});

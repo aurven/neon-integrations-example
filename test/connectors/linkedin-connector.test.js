@@ -17,6 +17,7 @@ function fakeStore() {
     getToken: async () => TOKEN,
     getRecord: async () => record,
     saveRecord: async (n, r) => { saves.push([n, r]); record = r; },
+    updateExtra: async (n, patch) => { const r = { ...record, extra: { ...(record.extra || {}), ...patch } }; saves.push([n, r]); record = r; },
   };
 }
 
@@ -55,7 +56,7 @@ test('posts text as person resolved from userinfo and caches author', async () =
   assert.equal(body.lifecycleState, 'PUBLISHED');
   assert.deepEqual(body.distribution, { feedDistribution: 'MAIN_FEED' });
   assert.equal(body.content, undefined);
-  assert.equal(post.o.headers['LinkedIn-Version'], '202411');
+  assert.equal(post.o.headers['LinkedIn-Version'], '202611');
   assert.equal(post.o.headers['X-Restli-Protocol-Version'], '2.0.0');
   assert.equal(post.o.headers.Authorization, `Bearer ${TOKEN}`);
   assert.equal(saves.length, 1);
@@ -110,7 +111,7 @@ test('error message never contains the access token', async () => {
   const fetchImpl = async () => res(401, { message: `Invalid token ${TOKEN}`, });
   await assert.rejects(
     () => connector.publish('x', {}, { fetchImpl }),
-    (err) => { assert.ok(!err.message.includes(TOKEN)); assert.match(err.message, /^LinkedIn: /); assert.match(err.message, /401/); return true; }
+    (err) => { assert.ok(!err.message.includes(TOKEN)); assert.match(err.message, /^LinkedIn: /); assert.match(err.message, /token expired/); return true; }
   );
 });
 
@@ -122,4 +123,22 @@ test('getStatus configured with access token only', () => {
 
 test('getMetrics returns empty metrics', async () => {
   assert.deepEqual(await connector.getMetrics('urn:li:share:1'), { metrics: {} });
+});
+
+test('HTTP 401 gives a re-auth message', async () => {
+  const fetchImpl = async (url) => (url.endsWith('/v2/userinfo') ? res(200, { sub: 'a' }) : res(401, {}));
+  await assert.rejects(connector.publish('hi', {}, { fetchImpl }), /LinkedIn: token expired — run npm run social:auth -- linkedin/);
+});
+
+test('LinkedIn-Version defaults to 202611 and LINKEDIN_VERSION overrides it', async () => {
+  const versions = [];
+  const fetchImpl = async (url, o) => {
+    if (url.endsWith('/v2/userinfo')) return res(200, { sub: 'a' });
+    versions.push(o.headers['LinkedIn-Version']);
+    return res(201, {}, { 'x-restli-id': 'urn:li:share:1' });
+  };
+  await connector.publish('hi', {}, { fetchImpl });
+  process.env.LINKEDIN_VERSION = '209901';
+  try { await connector.publish('hi', {}, { fetchImpl }); } finally { delete process.env.LINKEDIN_VERSION; }
+  assert.deepEqual(versions, ['202611', '209901']);
 });

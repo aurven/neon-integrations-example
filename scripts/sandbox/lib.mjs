@@ -73,6 +73,14 @@ export function serviceEnvVarNames(services) {
   return [...new Set(out)];
 }
 
+// Non-service settings the pod also needs from .env (not in GLOBAL_SERVICES).
+export const EXTRA_POD_ENV_NAMES = ['SOCIAL_LIVE_NETWORKS'];
+
+// Everything copied from .env into the services Secret: all service variables plus the extras.
+export function podEnvVarNames(services) {
+  return [...new Set([...serviceEnvVarNames(services), ...EXTRA_POD_ENV_NAMES])];
+}
+
 // Keeps the listed, non-empty variables from a parsed .env; Neon keys always come from .env.sandbox-<env>.
 export function pickServiceEnv(env, names) {
   const out = {};

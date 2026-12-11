@@ -24,7 +24,7 @@ function mk(opts = {}) {
       },
     },
     now: () => 5000,
-    log: quiet,
+    log: opts.log || quiet,
   });
   return { store, filePath, calls, dir };
 }
@@ -86,14 +86,17 @@ test('renew failure keeps old record and reports lastError in tokenHealth', asyn
 
 test('unwritable store serves token from memory and reports error', async (t) => {
   if (process.getuid?.() === 0) return t.skip('running as root');
+  const logs = [];
   const dir = tmp();
   fs.chmodSync(dir, 0o500);
   try {
-    const { store } = mk({ filePath: path.join(dir, 'tokens.json'), dueAtUse: () => false });
+    const { store } = mk({ filePath: path.join(dir, 'tokens.json'), dueAtUse: () => false, log: (l) => logs.push(l) });
     assert.equal(await store.getToken('net'), 'AT1');
+    await store.saveRecord('net', { accessToken: 'AT1' });
     const h = await store.tokenHealth(['net']);
     assert.equal(h.net.error, 'token store not writable');
     assert.equal(h.net.ok, false);
+    assert.equal(logs.filter((l) => l.includes('not writable')).length, 1);
   } finally {
     fs.chmodSync(dir, 0o700);
   }
@@ -130,13 +133,53 @@ test('renewAll uses dueDaily and returns per-network status', async () => {
     dueAtUse: () => false,
     dueDaily: () => due,
   });
-  const seed = () => ({ accessToken: 'A', refreshToken: 'R', expiresAt: 9e15 });
+  const seed = () => ({ accessToken: 'A', refreshToken: 'R', expiresAt: 1800000000000 });
   const store = createTokenStore({
     filePath: path.join(tmp(), 'tokens.json'), log: quiet, now: () => 5000,
     seeds: { a: seed, b: seed, c: seed },
     renewers: { a: mkR(true, false), b: mkR(false, false), c: mkR(true, true) },
   });
-  assert.deepEqual(await store.renewAll(['a', 'b', 'c']), { a: 'renewed', b: 'ok', c: 'failed: nope' });
+  assert.deepEqual(await store.renewAll(['a', 'b', 'c']), { a: 'renewed', b: 'ok until 2027-01-15', c: 'failed: nope' });
   assert.equal(await store.getToken('a'), 'NEW');
   assert.equal(await store.getToken('b'), 'A');
+});
+
+test('renewAll reports plain ok when there is no expiry', async () => {
+  const store = createTokenStore({
+    filePath: path.join(tmp(), 'tokens.json'), log: quiet, now: () => 5000,
+    seeds: { a: () => ({ accessToken: 'A' }) },
+    renewers: { a: { renew: async () => ({}), dueAtUse: () => false, dueDaily: () => false } },
+  });
+  assert.deepEqual(await store.renewAll(['a']), { a: 'ok' });
+});
+
+test('tokenHealth returns the renewer warning separately from error', async () => {
+  const { store } = mk({
+    dueAtUse: () => false,
+    renewers: { net: { renew: async () => ({}), dueAtUse: () => false, dueDaily: () => false, health: () => ({ warning: 'heads up' }) } },
+  });
+  const h = (await store.tokenHealth(['net'])).net;
+  assert.equal(h.warning, 'heads up');
+  assert.equal(h.error, undefined);
+  assert.equal(h.ok, true);
+});
+
+test('updateExtra merges into the current record, keeping a concurrently renewed token and updatedAt', async () => {
+  let t = 5000;
+  const filePath = path.join(tmp(), 'tokens.json');
+  const store = createTokenStore({
+    filePath, log: quiet, now: () => t,
+    seeds: { net: () => ({ accessToken: 'AT1', refreshToken: 'RT1', expiresAt: 1000, extra: { keep: 1 } }) },
+    renewers: { net: { renew: async () => ({ accessToken: 'AT2', refreshToken: 'RT2' }), dueAtUse: (r) => r.accessToken === 'AT1', dueDaily: () => true } },
+  });
+  await store.getRecord('net');            // stale snapshot would hold AT1
+  t = 6000;
+  assert.equal(await store.getToken('net'), 'AT2'); // renewal replaces the record
+  await store.updateExtra('net', { username: 'u' });
+  const rec = await store.getRecord('net');
+  assert.equal(rec.accessToken, 'AT2');
+  assert.equal(rec.refreshToken, 'RT2');
+  assert.equal(rec.updatedAt, 6000);
+  assert.deepEqual(rec.extra, { keep: 1, username: 'u' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(filePath, 'utf8')).net.extra, { keep: 1, username: 'u' });
 });

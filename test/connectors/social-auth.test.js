@@ -107,6 +107,12 @@ test('instagram health warns when app id/secret missing and expiry known', () =>
   assert.equal(h.warning, 'INSTAGRAM_APP_ID/SECRET needed to renew');
 });
 
+test('instagram renew with unknown expiry and no app creds returns the record unchanged; health warns', async () => {
+  const rec = { accessToken: 'IT' };
+  assert.deepEqual(await auth.instagram.renew(rec, { envVars: {}, now: () => NOW }), rec);
+  assert.deepEqual(auth.instagram.health(rec, NOW, { envVars: {} }), { warning: 'set INSTAGRAM_APP_ID/SECRET to check token expiry' });
+});
+
 test('linkedin renew throws sign-in message; health needsSignInBy is expiry minus 7 days', async () => {
   await assert.rejects(auth.linkedin.renew({ accessToken: 'L' }), { message: 'linkedin: cannot renew — run npm run social:auth -- linkedin' });
   const exp = NOW + 60 * DAY;
