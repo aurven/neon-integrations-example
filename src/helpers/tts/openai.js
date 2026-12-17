@@ -13,7 +13,26 @@ function createOpenAiProvider({ apiKey, model, voice, fetchImpl = fetch }) {
     }
     return Buffer.from(await res.arrayBuffer());
   }
-  return { name: 'openai', maxChars: 4096, apiKey, configured: Boolean(apiKey), synthesizeChunk };
+  // Word timings for an audio buffer (Whisper verbose_json, word granularity).
+  async function transcribeWords(audio, { filename = 'narration.mp3' } = {}) {
+    const form = new FormData();
+    form.append('file', new Blob([audio], { type: 'audio/mpeg' }), filename);
+    form.append('model', 'whisper-1');
+    form.append('response_format', 'verbose_json');
+    form.append('timestamp_granularities[]', 'word');
+    const res = await fetchImpl('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`OpenAI transcription failed: HTTP ${res.status} ${body.slice(0, 200)}`);
+    }
+    const data = await res.json();
+    return { words: (data.words || []).map((w) => ({ text: w.word, start: w.start, end: w.end })), duration: data.duration };
+  }
+  return { name: 'openai', maxChars: 4096, apiKey, configured: Boolean(apiKey), synthesizeChunk, transcribeWords };
 }
 
 module.exports = { createOpenAiProvider };
