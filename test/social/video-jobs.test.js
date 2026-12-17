@@ -206,6 +206,19 @@ test('imageRef: rendition fetched from Neon, uploaded to the /image folder, Clou
     assert.equal(seen.imageUrl, 'https://c/i.jpg');
 });
 
+test('imageCrop: Cloudinary crop URL of the Portrait box goes to pickVisuals', async () => {
+    const mk = makeDeps();
+    let seen;
+    mk.deps.pickVisuals = async (a) => { seen = a; return [{ type: 'image', src: 'x', start: 2.5, length: 1 }]; };
+    const up = mk.deps.cloudinary.uploadBuffer;
+    mk.deps.cloudinary.uploadBuffer = async (buf, name, opts) => (opts.resourceType === 'image' ? { publicId: 'f/pid-i', secureUrl: 'https://c/i.jpg', width: 1500, height: 1061 } : up(buf, name, opts));
+    mk.deps.cloudinary.deliveryUrl = (pid, o) => `https://cdn/${o.transformation}/${pid}`;
+    const neon = { getNodeFile: async () => Buffer.from('jpg') };
+    const { job } = await run({ neon, imageUrl: null, imageRef: 'IMG1', imageCrop: { x: 0.2, y: 0, w: 0.391, h: 0.983 } }, mk);
+    assert.equal(job.status, 'done');
+    assert.equal(seen.imageUrl, 'https://cdn/c_crop,x_300,y_0,w_587,h_1043/f/pid-i');
+});
+
 test('imageRef fetch failure: no image, job still renders', async () => {
     const mk = makeDeps();
     let seen;

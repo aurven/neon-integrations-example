@@ -30,7 +30,30 @@ function contentImages($) {
   return images;
 }
 
-/** Story XML -> { title, summary, body, imageRef, images }. imageRef = family ref of the first image (fileref ?uuid=). */
+/**
+ * Crop box of a Neon soft crop, as fractions (0..1) of the full image, or null.
+ * tmx = "<thumbW> <thumbH> <cropW> <cropH>": the editor shows the image at thumbW x thumbH, scales it by
+ * xtransform's scale and shifts it by its translate; the crop frame is cropW x cropH at the origin.
+ */
+function cropBox(tmx, xtransform) {
+  const t = String(tmx || '').trim().split(/\s+/).map(Number);
+  if (t.length < 4 || t.some((n) => !(n > 0))) return null;
+  const [tw, th, cw, ch] = t;
+  const sm = /scale\(\s*([-\d.]+)/.exec(xtransform || '');
+  const tr = /translate\(\s*([-\d.]+)[\s,]+([-\d.]+)/.exec(xtransform || '');
+  const s = sm ? Number(sm[1]) : 1;
+  if (!(s > 0)) return null;
+  const tx = tr ? Number(tr[1]) : 0;
+  const ty = tr ? Number(tr[2]) : 0;
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  const x = clamp(-tx / s / tw);
+  const y = clamp(-ty / s / th);
+  const w = Math.min(1 - x, cw / s / tw);
+  const h = Math.min(1 - y, ch / s / th);
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+/** Story XML -> { title, summary, body, imageRef, imageCrop, images }. imageCrop = the main image's Portrait crop box, or null. imageRef = family ref of the first image (fileref ?uuid=). */
 function articleFromStoryXml(xml) {
   const $ = cheerio.load(String(xml || ''), { xmlMode: true });
   const story = $('story').first();
@@ -39,11 +62,19 @@ function articleFromStoryXml(xml) {
   const body = story.children('text').map((i, t) => paragraphs($, t).join('\n\n')).get().join('\n\n');
   const images = contentImages($);
   let imageRef = null;
+  let first = null;
   story.find('web-image[fileref]').each((i, el) => {
     const ref = uuidOf($(el).attr('fileref'));
-    if (ref) { imageRef = ref; return false; }
+    if (ref) { imageRef = ref; first = el; return false; }
   });
-  return { title, summary, body, imageRef, images };
+  let imageCrop = null;
+  if (first) {
+    const group = $(first).closest('web-image-group');
+    const portrait = (group.length ? group : $(first).parent()).find('web-image[fileref]')
+      .filter((i, el) => /^portrait$/i.test($(el).attr('softCrop') || '') && uuidOf($(el).attr('fileref')) === imageRef).first();
+    if (portrait.length) imageCrop = cropBox(portrait.attr('tmx'), portrait.attr('xtransform'));
+  }
+  return { title, summary, body, imageRef, imageCrop, images };
 }
 
 // Browser-loadable rendition through the Neon core API (same /neon/api prefix as the gateway). `base` prefixes it when absolute is needed.
@@ -87,4 +118,4 @@ async function getArticleState(neon, familyRef, { imageBase = '' } = {}) {
   return { live: isLivePublishInfos((node && node.publishInfos) || {}), url, article };
 }
 
-module.exports = { articleFromStoryXml, getArticleState, isLivePublishInfos, imageUrlFor };
+module.exports = { articleFromStoryXml, cropBox, getArticleState, isLivePublishInfos, imageUrlFor };
