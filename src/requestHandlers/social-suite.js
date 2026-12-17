@@ -363,6 +363,7 @@ async function postVideoRender(request, reply) {
         // so the job copies it (imageRef) to Cloudinary. Absolute URLs (demo) are used as they are.
         imageUrl: /^https?:\/\//i.test((article && article.imageUrl) || '') ? article.imageUrl : null,
         imageRef: (article && article.imageRef) || null,
+        imageCrop: (article && article.imageCrop) || null, // Portrait soft crop, applied on Cloudinary
         // Written by the job itself before its pipeline starts, so it can never land after the job's final write.
         initialPatch: ctx.demo ? undefined : { status: 'rendering', error: undefined },
         outletName: OUTLET_NAME

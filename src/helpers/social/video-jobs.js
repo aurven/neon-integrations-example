@@ -50,12 +50,23 @@ function errorMessage(err) {
     return m ? `Render failed: ${m[1]}` : msg;
 }
 
+// Cloudinary URL that cuts the Portrait soft crop (fractions of the image) out of the uploaded picture.
+function portraitUrl(cloudinary, img, crop) {
+    if (!crop || !(img.width > 0) || !(img.height > 0) || !img.publicId) return null;
+    const px = (f, n) => Math.max(0, Math.round(f * n));
+    const w = px(crop.w, img.width);
+    const h = px(crop.h, img.height);
+    if (!w || !h) return null;
+    const transformation = `c_crop,x_${px(crop.x, img.width)},y_${px(crop.y, img.height)},w_${w},h_${h}`;
+    return cloudinary.deliveryUrl(img.publicId, { resourceType: 'image', transformation });
+}
+
 function coded(code, message, extra) {
     return Object.assign(new Error(message), { code }, extra);
 }
 
 async function pipeline(job) {
-    const { video, outletName, demo, familyRef, imageRef, neon } = job._args;
+    const { video, outletName, demo, familyRef, imageRef, imageCrop, neon } = job._args;
     let imageUrl = job._args.imageUrl;
     const folderBase = demo ? `${CLOUD_ROOT}/demo` : `${CLOUD_ROOT}/${familyRef}`;
     const audioFolder = demo ? folderBase : `${folderBase}/audio`;
@@ -78,7 +89,8 @@ async function pipeline(job) {
         try {
             const buf = await neon.getNodeFile(imageRef);
             const img = await cloudinary.uploadBuffer(buf, `${job.id}-image`, { resourceType: 'image', folder: `${folderBase}/image` });
-            imageUrl = img.secureUrl;
+            imageUrl = portraitUrl(cloudinary, img, imageCrop) || img.secureUrl;
+            log(job, imageUrl === img.secureUrl ? 'main image: full picture (no Portrait crop)' : 'main image: Portrait crop');
         } catch (err) {
             log(job, `main image dropped: ${(err && err.message) || err}`);
             imageUrl = null;
@@ -161,7 +173,7 @@ function activeJobFor(envId, familyRef) {
 }
 
 /** Throws Error with code INVALID_SCRIPT (and `problems`) or BUSY. Same article already active: { jobId, existing: true }. */
-function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, imageRef, initialPatch, outletName } = {}) {
+function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, imageRef, imageCrop, initialPatch, outletName } = {}) {
     const envId = env && env.id;
     const running = activeJobFor(envId, familyRef);
     if (running) return { jobId: running.id, existing: true };
@@ -178,7 +190,7 @@ function startVideoJob({ env, neon, familyRef, demo = false, video, imageUrl, im
     };
     let resolve;
     const done = new Promise((r) => { resolve = r; });
-    hidden(job, { envId, _args: { env, neon, familyRef, demo: !!demo, video, imageUrl, imageRef, initialPatch, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
+    hidden(job, { envId, _args: { env, neon, familyRef, demo: !!demo, video, imageUrl, imageRef, imageCrop, initialPatch, outletName }, _resolve: resolve, _done: done, _timer: null, _seq: seq });
     jobs.set(job.id, job);
     log(job, 'started');
     runJob(job);
