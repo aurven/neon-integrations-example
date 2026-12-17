@@ -220,7 +220,7 @@ test('missing voice timing (duration < 5 s) fails before any upload or render', 
   const mk = makeDeps({ synthesize: async () => ({ audio: Buffer.from('mp3'), alignment: null }) });
   const { job } = await run({}, mk);
   assert.equal(job.status, 'failed');
-  assert.equal(job.error, 'Voice timing missing (ElevenLabs)');
+  assert.equal(job.error, 'Voice timing missing');
   assert.equal(mk.calls.uploads.length, 0);
   assert.equal(mk.calls.renders.length, 0);
 });

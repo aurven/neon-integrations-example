@@ -19,11 +19,7 @@ let deps = {};
 
 function defaultDeps() {
     return {
-        synthesize: (text) => {
-            const { createElevenLabsProvider } = require('../tts/elevenlabs.js');
-            const el = require('../neon-env/services.js').serviceConfig('elevenlabs');
-            return createElevenLabsProvider({ apiKey: el.apiKey, voiceId: el.voiceId, model: el.model }).synthesizeWithTimestamps(text);
-        },
+        synthesize: (text) => require('../tts/narration.js').synthesizeNarration(text),
         pickVisuals: (...args) => require('./video-visuals.js').pickVisuals(...args),
         cloudinary: require('../../connectors/cloudinary-connector.js'),
         shotstack: require('../../connectors/shotstack-connector.js'),
@@ -69,9 +65,10 @@ async function pipeline(job) {
 
     job.step = 'voicing';
     const voice = await dep('synthesize')(video.script);
-    const words = wordsFromAlignment(voice.alignment);
+    const words = voice.words || wordsFromAlignment(voice.alignment);
+    if (voice.fellBack) log(job, `voice via ${voice.provider} (fallback: ${voice.fallbackReason})`);
     const durationSec = audioDuration(words);
-    if (!(durationSec >= 5)) throw new Error('Voice timing missing (ElevenLabs)');
+    if (!(durationSec >= 5)) throw new Error('Voice timing missing');
     const captions = chunkCaptions(words);
 
     job.step = 'uploading-audio';
